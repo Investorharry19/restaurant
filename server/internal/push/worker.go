@@ -35,11 +35,50 @@ type Settings struct {
 	TokenEncryptionKey []byte
 }
 
+type Sender interface {
+	SendNotification(
+		context.Context,
+		[]byte,
+		*webpush.Subscription,
+		*webpush.Options,
+	) (*http.Response, error)
+}
+
+type SenderFunc func(
+	context.Context,
+	[]byte,
+	*webpush.Subscription,
+	*webpush.Options,
+) (*http.Response, error)
+
+func (sender SenderFunc) SendNotification(
+	ctx context.Context,
+	payload []byte,
+	subscription *webpush.Subscription,
+	options *webpush.Options,
+) (*http.Response, error) {
+	return sender(ctx, payload, subscription, options)
+}
+
+type webPushSender struct{}
+
+func (webPushSender) SendNotification(
+	ctx context.Context,
+	payload []byte,
+	subscription *webpush.Subscription,
+	options *webpush.Options,
+) (*http.Response, error) {
+	return webpush.SendNotificationWithContext(ctx, payload, subscription, options)
+}
+
 type Worker struct {
-	db     *sql.DB
-	logger *slog.Logger
-	config Settings
-	client *http.Client
+	db        *sql.DB
+	logger    *slog.Logger
+	config    Settings
+	client    *http.Client
+	sender    Sender
+	resolver  Resolver
+	heartbeat func()
 }
 
 type job struct {
@@ -70,12 +109,41 @@ type pushPayload struct {
 }
 
 func NewWorker(db *sql.DB, logger *slog.Logger, settings Settings) *Worker {
-	return &Worker{
-		db:     db,
-		logger: logger,
-		config: settings,
-		client: NewPublicEndpointHTTPClientWithResolver(nil),
+	return newWorker(db, logger, settings, webPushSender{}, nil)
+}
+
+func NewWorkerWithSender(
+	db *sql.DB,
+	logger *slog.Logger,
+	settings Settings,
+	sender Sender,
+	resolver Resolver,
+) (*Worker, error) {
+	if sender == nil {
+		return nil, errors.New("push notification sender is required")
 	}
+	return newWorker(db, logger, settings, sender, resolver), nil
+}
+
+func newWorker(
+	db *sql.DB,
+	logger *slog.Logger,
+	settings Settings,
+	sender Sender,
+	resolver Resolver,
+) *Worker {
+	return &Worker{
+		db:       db,
+		logger:   logger,
+		config:   settings,
+		client:   NewPublicEndpointHTTPClientWithResolver(resolver),
+		sender:   sender,
+		resolver: resolver,
+	}
+}
+
+func (worker *Worker) SetHeartbeat(heartbeat func()) {
+	worker.heartbeat = heartbeat
 }
 
 func (worker *Worker) Run(ctx context.Context) {
@@ -89,6 +157,8 @@ func (worker *Worker) Run(ctx context.Context) {
 				return
 			}
 			worker.logger.ErrorContext(ctx, "claim push notification jobs", "error", err)
+		} else if worker.heartbeat != nil {
+			worker.heartbeat()
 		}
 		var deliveries sync.WaitGroup
 		for _, current := range claimed {
@@ -375,7 +445,7 @@ func (worker *Worker) send(
 	requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	endpoint, err := ValidateEndpoint(requestCtx, subscription.Endpoint, nil)
+	endpoint, err := ValidateEndpoint(requestCtx, subscription.Endpoint, worker.resolver)
 	if err != nil {
 		if errors.Is(err, ErrUnsafeEndpoint) || errors.Is(err, ErrInvalidEndpoint) {
 			return deliveryAttempt{outcome: "INVALID", errorCode: "ENDPOINT_REJECTED"}
@@ -383,7 +453,7 @@ func (worker *Worker) send(
 		return deliveryAttempt{outcome: "RETRY", errorCode: "ENDPOINT_RESOLUTION_FAILED"}
 	}
 
-	webResponse, err := webpush.SendNotificationWithContext(
+	webResponse, err := worker.sender.SendNotification(
 		requestCtx,
 		payload,
 		&webpush.Subscription{

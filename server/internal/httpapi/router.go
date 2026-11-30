@@ -6,12 +6,14 @@ import (
 	"net/http"
 	"time"
 
+	"restaurant/server/internal/push"
 	"restaurant/server/internal/realtime"
 )
 
 type PushSettings struct {
 	VAPIDPublicKey     string
 	TokenEncryptionKey []byte
+	EndpointResolver   push.Resolver
 }
 
 func NewHandler(
@@ -110,12 +112,40 @@ func NewHandlerWithPush(
 	eventHub *realtime.Hub,
 	pushSettings PushSettings,
 ) http.Handler {
+	return NewHandlerWithPushAndReadiness(
+		db,
+		logger,
+		allowedOrigins,
+		production,
+		sessionTTL,
+		sessionCookieDomain,
+		appBaseURL,
+		emailSender,
+		eventHub,
+		pushSettings,
+		db,
+	)
+}
+
+func NewHandlerWithPushAndReadiness(
+	db *sql.DB,
+	logger *slog.Logger,
+	allowedOrigins []string,
+	production bool,
+	sessionTTL time.Duration,
+	sessionCookieDomain string,
+	appBaseURL string,
+	emailSender VerificationEmailSender,
+	eventHub *realtime.Hub,
+	pushSettings PushSettings,
+	readiness ReadinessChecker,
+) http.Handler {
 	if eventHub == nil {
 		eventHub = realtime.NewHub()
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthHandler(logger))
-	mux.HandleFunc("GET /readyz", readinessHandler(logger, db))
+	mux.HandleFunc("GET /readyz", readinessHandler(logger, readiness))
 	authController := newStaffAuthController(
 		db,
 		logger,

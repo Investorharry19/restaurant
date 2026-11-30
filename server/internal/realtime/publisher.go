@@ -10,13 +10,18 @@ import (
 )
 
 type Publisher struct {
-	db     *sql.DB
-	logger *slog.Logger
-	hub    *Hub
+	db        *sql.DB
+	logger    *slog.Logger
+	hub       *Hub
+	heartbeat func()
 }
 
 func NewPublisher(db *sql.DB, logger *slog.Logger, hub *Hub) *Publisher {
 	return &Publisher{db: db, logger: logger, hub: hub}
+}
+
+func (publisher *Publisher) SetHeartbeat(heartbeat func()) {
+	publisher.heartbeat = heartbeat
 }
 
 func (publisher *Publisher) Run(ctx context.Context) {
@@ -27,6 +32,9 @@ func (publisher *Publisher) Run(ctx context.Context) {
 		count, err := publisher.publishBatch(ctx)
 		if err != nil && ctx.Err() == nil {
 			publisher.logger.ErrorContext(ctx, "publish realtime outbox batch", "error", err)
+		}
+		if err == nil && publisher.heartbeat != nil {
+			publisher.heartbeat()
 		}
 		if err == nil && count > 0 {
 			continue

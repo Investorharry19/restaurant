@@ -154,7 +154,7 @@ func (controller *publicTicketController) savePushSubscription(w http.ResponseWr
 	}
 	resolveCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	if _, err := push.ValidateEndpoint(resolveCtx, body.Endpoint, nil); err != nil {
+	if _, err := push.ValidateEndpoint(resolveCtx, body.Endpoint, controller.push.EndpointResolver); err != nil {
 		writeMappedError(w, r, controller.logger, invalidPushSubscription())
 		return
 	}

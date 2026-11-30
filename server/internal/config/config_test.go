@@ -37,6 +37,66 @@ func TestParseRequiresTLSInProduction(t *testing.T) {
 	}
 }
 
+func TestParseAcceptsTLSFromTrustedProxyInProduction(t *testing.T) {
+	values := validEnvironment()
+	values["APP_ENV"] = "production"
+	values["APP_BASE_URL"] = "https://restaurant.example"
+	values["FRONTEND_URL"] = "https://restaurant.example"
+	values["CORS_ORIGINS"] = "https://restaurant.example"
+	values["TLS_TERMINATED_BY_PROXY"] = "true"
+	values["RESEND_API_KEY"] = "re_test_key"
+	values["RESEND_FROM_EMAIL"] = "Restaurant <noreply@restaurant.example>"
+
+	config, err := Parse(lookup(values))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if !config.TLSProxyTerminated {
+		t.Fatal("TLSProxyTerminated = false, want true")
+	}
+}
+
+func TestParseRejectsInvalidTLSProxySettings(t *testing.T) {
+	for _, testCase := range []struct {
+		name   string
+		values map[string]string
+	}{
+		{
+			name: "invalid boolean",
+			values: map[string]string{
+				"APP_ENV":                 "production",
+				"TLS_TERMINATED_BY_PROXY": "sometimes",
+			},
+		},
+		{
+			name: "non-production environment",
+			values: map[string]string{
+				"APP_ENV":                 "development",
+				"TLS_TERMINATED_BY_PROXY": "true",
+			},
+		},
+		{
+			name: "proxy and local certificates",
+			values: map[string]string{
+				"APP_ENV":                 "production",
+				"TLS_TERMINATED_BY_PROXY": "true",
+				"TLS_CERT_FILE":           "server.crt",
+				"TLS_KEY_FILE":            "server.key",
+			},
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			values := validEnvironment()
+			for key, value := range testCase.values {
+				values[key] = value
+			}
+			if _, err := Parse(lookup(values)); err == nil {
+				t.Fatal("Parse() accepted invalid TLS proxy settings")
+			}
+		})
+	}
+}
+
 func TestParseRequiresHTTPSAppBaseInProduction(t *testing.T) {
 	values := validEnvironment()
 	values["APP_ENV"] = "production"

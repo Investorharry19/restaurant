@@ -43,10 +43,30 @@ func run() error {
 		}
 	}()
 
+	readiness := &readinessProbe{db: db}
 	eventHub := realtime.NewHub()
+	publisher := realtime.NewPublisher(db, logger, eventHub)
+	publisherHeartbeat := &workerHeartbeat{}
+	publisher.SetHeartbeat(publisherHeartbeat.beat)
+	readiness.workers = append(readiness.workers, publisherHeartbeat)
+
+	var notificationWorker *push.Worker
+	if cfg.VAPIDPrivateKey != "" {
+		notificationWorker = push.NewWorker(db, logger, push.Settings{
+			AppBaseURL:         cfg.AppBaseURL,
+			VAPIDPublicKey:     cfg.VAPIDPublicKey,
+			VAPIDPrivateKey:    cfg.VAPIDPrivateKey,
+			VAPIDSubject:       cfg.VAPIDSubject,
+			TokenEncryptionKey: cfg.PushEncryptionKey,
+		})
+		pushHeartbeat := &workerHeartbeat{}
+		notificationWorker.SetHeartbeat(pushHeartbeat.beat)
+		readiness.workers = append(readiness.workers, pushHeartbeat)
+	}
+
 	server := &http.Server{
 		Addr: cfg.HTTPAddr,
-		Handler: httpapi.NewHandlerWithPush(
+		Handler: httpapi.NewHandlerWithPushAndReadiness(
 			db,
 			logger,
 			cfg.CORSOrigins,
@@ -60,6 +80,7 @@ func run() error {
 				VAPIDPublicKey:     cfg.VAPIDPublicKey,
 				TokenEncryptionKey: cfg.PushEncryptionKey,
 			},
+			readiness,
 		),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -82,19 +103,13 @@ func run() error {
 	workers.Add(1)
 	go func() {
 		defer workers.Done()
-		realtime.NewPublisher(db, logger, eventHub).Run(signalCtx)
+		publisher.Run(signalCtx)
 	}()
-	if cfg.VAPIDPrivateKey != "" {
+	if notificationWorker != nil {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			push.NewWorker(db, logger, push.Settings{
-				AppBaseURL:         cfg.AppBaseURL,
-				VAPIDPublicKey:     cfg.VAPIDPublicKey,
-				VAPIDPrivateKey:    cfg.VAPIDPrivateKey,
-				VAPIDSubject:       cfg.VAPIDSubject,
-				TokenEncryptionKey: cfg.PushEncryptionKey,
-			}).Run(signalCtx)
+			notificationWorker.Run(signalCtx)
 		}()
 	}
 	defer func() {

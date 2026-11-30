@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -34,7 +35,8 @@ func TestHealthHandlerReturnsStandardSuccessEnvelope(t *testing.T) {
 }
 
 func TestReadinessHandlerDoesNotExposeDatabaseErrors(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
 	handler := readinessHandler(logger, fakeReadinessChecker{
 		err: errors.New("private database connection detail"),
 	})
@@ -49,6 +51,9 @@ func TestReadinessHandlerDoesNotExposeDatabaseErrors(t *testing.T) {
 	}
 	if !strings.Contains(recorder.Body.String(), `"code":"SERVICE_NOT_READY"`) {
 		t.Fatalf("body = %q, want stable readiness error code", recorder.Body.String())
+	}
+	if !strings.Contains(logs.String(), "private database connection detail") {
+		t.Fatalf("logs = %q, want readiness failure details", logs.String())
 	}
 }
 

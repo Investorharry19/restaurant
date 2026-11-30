@@ -38,6 +38,7 @@ type Config struct {
 	SessionCookieDomain string
 	TLSCertFile         string
 	TLSKeyFile          string
+	TLSProxyTerminated  bool
 }
 
 func Load() (Config, error) {
@@ -277,7 +278,21 @@ func Parse(lookup LookupEnv) (Config, error) {
 	if (certFile == "") != (keyFile == "") {
 		return Config{}, fmt.Errorf("TLS_CERT_FILE and TLS_KEY_FILE must be set together")
 	}
-	if appEnv == "production" && certFile == "" {
+	tlsProxyTerminated := false
+	tlsProxyTerminatedValue := optional(lookup, "TLS_TERMINATED_BY_PROXY")
+	if tlsProxyTerminatedValue != "" {
+		tlsProxyTerminated, err = strconv.ParseBool(tlsProxyTerminatedValue)
+		if err != nil {
+			return Config{}, fmt.Errorf("TLS_TERMINATED_BY_PROXY must be true or false")
+		}
+	}
+	if tlsProxyTerminated && appEnv != "production" {
+		return Config{}, fmt.Errorf("TLS_TERMINATED_BY_PROXY is only valid in production")
+	}
+	if tlsProxyTerminated && certFile != "" {
+		return Config{}, fmt.Errorf("TLS_TERMINATED_BY_PROXY cannot be combined with TLS_CERT_FILE and TLS_KEY_FILE")
+	}
+	if appEnv == "production" && certFile == "" && !tlsProxyTerminated {
 		return Config{}, fmt.Errorf("TLS_CERT_FILE and TLS_KEY_FILE are required in production")
 	}
 
@@ -338,6 +353,7 @@ func Parse(lookup LookupEnv) (Config, error) {
 		SessionCookieDomain: sessionCookieDomain,
 		TLSCertFile:         certFile,
 		TLSKeyFile:          keyFile,
+		TLSProxyTerminated:  tlsProxyTerminated,
 	}, nil
 }
 

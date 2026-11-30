@@ -1,0 +1,69 @@
+{
+  "title": "Choose the homepage structure",
+  "question": "Which structure should lead this diner-first landing page?",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "The Forked Route",
+      "kicker": "THE ROLL",
+      "lineage": "Guest wayfinding",
+      "thesis": "Show one restaurant entry splitting into the two real queue paths.",
+      "palette": ["#ffffff", "#222222", "#ff385c", "#dddddd"],
+      "materials": ["open white canvas", "coral route line", "thin ink rules"],
+      "viewport": "Headline and next step on the left; a route on the right links restaurant QR, table wait or pickup, and the guest ticket.",
+      "risk": "The path could feel diagrammatic unless the copy stays warm and direct.",
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "wordmark and navigation", "x": 0, "y": 0, "w": 12, "h": 1 },
+          { "label": "headline and guest promise", "x": 0, "y": 2, "w": 6, "h": 3 },
+          { "label": "route from QR to two choices", "x": 6, "y": 2, "w": 6, "h": 6, "accent": true },
+          { "label": "how-it-works anchor", "x": 0, "y": 6, "w": 4, "h": 1 }
+        ]
+      }
+    },
+    {
+      "id": "candidate-7",
+      "label": "The Ticket in Hand",
+      "lineage": "A guest's queue ticket",
+      "thesis": "Make the ticket the clearest proof of what the service gives a diner.",
+      "palette": ["#ffffff", "#222222", "#ff385c", "#dddddd"],
+      "materials": ["paper-like white space", "perforation rules", "coral status mark"],
+      "viewport": "A clearly labeled illustrative ticket leads the first view; short notes explain how to scan, choose a queue, and keep track of the next step.",
+      "risk": "An illustrative ticket could look live if its sample status is not unmistakable.",
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "wordmark and navigation", "x": 0, "y": 0, "w": 12, "h": 1 },
+          { "label": "headline and guest promise", "x": 0, "y": 2, "w": 5, "h": 3 },
+          { "label": "illustrative ticket", "x": 6, "y": 1, "w": 5, "h": 7, "accent": true },
+          { "label": "how-it-works anchor", "x": 0, "y": 6, "w": 4, "h": 1 }
+        ]
+      }
+    },
+    {
+      "id": "candidate-2",
+      "label": "Three Stops to Clarity",
+      "lineage": "A concise guest journey",
+      "thesis": "Turn scan, queue choice, and ticket into one easy-to-follow sequence.",
+      "palette": ["#ffffff", "#222222", "#ff385c", "#dddddd"],
+      "materials": ["open paper", "hairline dividers", "coral step markers"],
+      "viewport": "A single, strong statement sits above three connected steps: scan the restaurant QR, choose table wait or pickup, then check the ticket.",
+      "risk": "A straight sequence may underplay the two distinct service choices.",
+      "wireframe": {
+        "cols": 12,
+        "rows": 10,
+        "regions": [
+          { "label": "wordmark and navigation", "x": 0, "y": 0, "w": 12, "h": 1 },
+          { "label": "headline and guest promise", "x": 0, "y": 2, "w": 8, "h": 3 },
+          { "label": "three-step guest sequence", "x": 0, "y": 6, "w": 12, "h": 3, "accent": true }
+        ]
+      }
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code" },
+  "steer": true
+}

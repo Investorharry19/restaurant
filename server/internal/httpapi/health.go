@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-type readinessChecker interface {
+type ReadinessChecker interface {
 	PingContext(context.Context) error
 }
 
@@ -21,7 +21,7 @@ func healthHandler(logger *slog.Logger) http.HandlerFunc {
 	}
 }
 
-func readinessHandler(logger *slog.Logger, checker readinessChecker) http.HandlerFunc {
+func readinessHandler(logger *slog.Logger, checker ReadinessChecker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()
@@ -35,6 +35,7 @@ func readinessHandler(logger *slog.Logger, checker readinessChecker) http.Handle
 					Status:  http.StatusServiceUnavailable,
 					Code:    "SERVICE_NOT_READY",
 					Message: "The service is not ready.",
+					Cause:   err,
 				},
 			)
 			return

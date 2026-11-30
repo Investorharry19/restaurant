@@ -254,7 +254,9 @@ func (controller *ownerWorkspaceController) getOverview(w http.ResponseWriter, r
 		        WHERE t.restaurant_id = r.id AND t.is_active
 		          AND NOT EXISTS (
 		              SELECT 1 FROM table_assignments a
-		              WHERE a.table_id = t.id AND a.released_at IS NULL
+		              WHERE a.table_id = t.id
+		                AND a.restaurant_id = t.restaurant_id
+		                AND a.released_at IS NULL
 		          )),
 		       (SELECT count(*) FROM restaurant_memberships m
 		        WHERE m.restaurant_id = r.id AND m.is_active)
