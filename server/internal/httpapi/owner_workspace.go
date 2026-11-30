@@ -27,22 +27,25 @@ type ownerWorkspaceController struct {
 }
 
 type workspaceOverview struct {
-	ID                 string  `json:"id"`
-	Name               string  `json:"name"`
-	Slug               string  `json:"slug"`
-	Description        *string `json:"description"`
-	Address            *string `json:"address"`
-	Phone              *string `json:"phone"`
-	Timezone           string  `json:"timezone"`
-	Role               string  `json:"role"`
-	GuestURL           string  `json:"guestUrl"`
-	TableQueueEnabled  bool    `json:"tableQueueEnabled"`
-	PickupQueueEnabled bool    `json:"pickupQueueEnabled"`
-	WaitingTables      int64   `json:"waitingTables"`
-	ArrivedTables      int64   `json:"arrivedTables"`
-	OpenOrders         int64   `json:"openOrders"`
-	AvailableTables    int64   `json:"availableTables"`
-	ActiveStaff        int64   `json:"activeStaff"`
+	ID                    string  `json:"id"`
+	Name                  string  `json:"name"`
+	Slug                  string  `json:"slug"`
+	Description           *string `json:"description"`
+	Address               *string `json:"address"`
+	Phone                 *string `json:"phone"`
+	LogoURL               *string `json:"logoUrl"`
+	CurrencyCode          string  `json:"currencyCode"`
+	CurrencyChangeAllowed bool    `json:"currencyChangeAllowed"`
+	Timezone              string  `json:"timezone"`
+	Role                  string  `json:"role"`
+	GuestURL              string  `json:"guestUrl"`
+	TableQueueEnabled     bool    `json:"tableQueueEnabled"`
+	PickupQueueEnabled    bool    `json:"pickupQueueEnabled"`
+	WaitingTables         int64   `json:"waitingTables"`
+	ArrivedTables         int64   `json:"arrivedTables"`
+	OpenOrders            int64   `json:"openOrders"`
+	AvailableTables       int64   `json:"availableTables"`
+	ActiveStaff           int64   `json:"activeStaff"`
 }
 
 type workspaceSettingsRequest struct {
@@ -52,6 +55,9 @@ type workspaceSettingsRequest struct {
 	Phone              string `json:"phone"`
 	TableQueueEnabled  bool   `json:"tableQueueEnabled"`
 	PickupQueueEnabled bool   `json:"pickupQueueEnabled"`
+	LogoBase64         string `json:"logoBase64"`
+	LogoContentType    string `json:"logoContentType"`
+	CurrencyCode       string `json:"currencyCode"`
 }
 
 func newOwnerWorkspaceController(
@@ -81,6 +87,14 @@ func registerOwnerWorkspaceRoutes(
 		controller.requireMember(http.HandlerFunc(controller.getOverview)))
 	mux.Handle("PATCH /api/owner/workspaces/{slug}",
 		controller.requireManager(http.HandlerFunc(controller.updateSettings)))
+	mux.Handle("GET /api/owner/workspaces/{slug}/menu",
+		controller.requireManager(http.HandlerFunc(controller.listMenuItems)))
+	mux.Handle("POST /api/owner/workspaces/{slug}/menu",
+		controller.requireManager(http.HandlerFunc(controller.createMenuItem)))
+	mux.Handle("PATCH /api/owner/workspaces/{slug}/menu/{itemID}",
+		controller.requireManager(http.HandlerFunc(controller.updateMenuItem)))
+	mux.Handle("DELETE /api/owner/workspaces/{slug}/menu/{itemID}",
+		controller.requireManager(http.HandlerFunc(controller.deleteMenuItem)))
 	mux.Handle("GET /api/owner/workspaces/{slug}/qr",
 		controller.requireMember(http.HandlerFunc(controller.getQR)))
 	mux.Handle("GET /api/owner/workspaces/{slug}/queue",
@@ -236,9 +250,15 @@ func (controller *ownerWorkspaceController) getOverview(w http.ResponseWriter, r
 		writeMappedError(w, r, controller.logger, fmt.Errorf("calculate workspace business date: %w", err))
 		return
 	}
+	var hasLogo bool
+	var workspaceUpdatedAt time.Time
+	var currencyChangeAllowed bool
 	err = controller.db.QueryRowContext(r.Context(), `
-		SELECT r.description, r.address, r.phone,
-		       r.table_queue_enabled, r.pickup_queue_enabled,
+		SELECT r.description, r.address, r.phone, r.logo_data IS NOT NULL,
+		       r.table_queue_enabled, r.pickup_queue_enabled, r.updated_at,
+		       r.currency_code,
+		       NOT EXISTS (SELECT 1 FROM menu_items m WHERE m.restaurant_id = r.id)
+		         AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.restaurant_id = r.id),
 		       (SELECT count(*) FROM queue_tickets t
 		        JOIN queues q ON q.id = t.queue_id AND q.restaurant_id = t.restaurant_id
 		        WHERE t.restaurant_id = r.id AND q.business_date = $2
@@ -266,8 +286,12 @@ func (controller *ownerWorkspaceController) getOverview(w http.ResponseWriter, r
 		&workspace.Description,
 		&workspace.Address,
 		&workspace.Phone,
+		&hasLogo,
 		&workspace.TableQueueEnabled,
 		&workspace.PickupQueueEnabled,
+		&workspaceUpdatedAt,
+		&workspace.CurrencyCode,
+		&currencyChangeAllowed,
 		&workspace.WaitingTables,
 		&workspace.ArrivedTables,
 		&workspace.OpenOrders,
@@ -281,6 +305,13 @@ func (controller *ownerWorkspaceController) getOverview(w http.ResponseWriter, r
 	if err != nil {
 		writeMappedError(w, r, controller.logger, fmt.Errorf("load owner workspace overview: %w", err))
 		return
+	}
+	workspace.CurrencyChangeAllowed = currencyChangeAllowed
+	if hasLogo {
+		logoURL := "/api/public/restaurants/" +
+			url.PathEscape(identity.restaurantSlug) + "/logo?v=" +
+			fmt.Sprintf("%d", workspaceUpdatedAt.UnixNano())
+		workspace.LogoURL = &logoURL
 	}
 
 	if err := writeSuccess(w, http.StatusOK, "Workspace loaded.", workspace); err != nil {
@@ -308,15 +339,75 @@ func (controller *ownerWorkspaceController) updateSettings(w http.ResponseWriter
 	body.Description = strings.TrimSpace(body.Description)
 	body.Address = strings.TrimSpace(body.Address)
 	body.Phone = strings.TrimSpace(body.Phone)
+	body.CurrencyCode = strings.ToUpper(strings.TrimSpace(body.CurrencyCode))
 	if !validTextLength(body.Name, 1, 120) ||
 		len(body.Description) > 2000 ||
 		len(body.Address) > 500 ||
-		len(body.Phone) > 50 {
+		len(body.Phone) > 50 ||
+		(body.CurrencyCode != "" && !supportedMenuCurrency(body.CurrencyCode)) {
 		writeMappedError(w, r, controller.logger, invalidWorkspaceSettings())
 		return
 	}
 
-	_, err := controller.db.ExecContext(r.Context(), `
+	logo, err := decodeRestaurantLogo(body.LogoBase64, body.LogoContentType)
+	if err != nil {
+		var validationError *APIError
+		if errors.As(err, &validationError) {
+			writeMappedError(w, r, controller.logger, &APIError{
+				Status:  validationError.Status,
+				Code:    "WORKSPACE_SETTINGS_INVALID",
+				Message: validationError.Message,
+				Cause:   validationError.Cause,
+			})
+			return
+		}
+		writeMappedError(w, r, controller.logger, fmt.Errorf("decode workspace logo: %w", err))
+		return
+	}
+	var logoData []byte
+	logoContentType := ""
+	if logo != nil {
+		logoData = logo.Data
+		logoContentType = logo.ContentType
+	}
+
+	tx, err := controller.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeMappedError(w, r, controller.logger, fmt.Errorf("begin workspace settings update: %w", err))
+		return
+	}
+	defer tx.Rollback()
+
+	var currentCurrency string
+	var currencyLocked bool
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT currency_code,
+		       EXISTS (SELECT 1 FROM menu_items m WHERE m.restaurant_id = r.id)
+		         OR EXISTS (SELECT 1 FROM orders o WHERE o.restaurant_id = r.id)
+		FROM restaurants r
+		WHERE r.id = $1 AND r.is_active
+		FOR UPDATE
+	`, identity.restaurantID).Scan(&currentCurrency, &currencyLocked); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeMappedError(w, r, controller.logger, workspaceNotFound())
+			return
+		}
+		writeMappedError(w, r, controller.logger, fmt.Errorf("load workspace currency: %w", err))
+		return
+	}
+	if body.CurrencyCode == "" {
+		body.CurrencyCode = currentCurrency
+	}
+	if body.CurrencyCode != currentCurrency && currencyLocked {
+		writeMappedError(w, r, controller.logger, &APIError{
+			Status:  http.StatusConflict,
+			Code:    "CURRENCY_LOCKED",
+			Message: "Restaurant currency cannot change after menu items or orders exist.",
+		})
+		return
+	}
+
+	_, err = tx.ExecContext(r.Context(), `
 		UPDATE restaurants
 		SET name = $1,
 		    description = NULLIF($2, ''),
@@ -324,12 +415,20 @@ func (controller *ownerWorkspaceController) updateSettings(w http.ResponseWriter
 		    phone = NULLIF($4, ''),
 		    table_queue_enabled = $5,
 		    pickup_queue_enabled = $6,
+		    currency_code = $7,
+		    logo_data = COALESCE($8, logo_data),
+		    logo_content_type = CASE WHEN $8 IS NULL THEN logo_content_type ELSE $9 END,
 		    updated_at = now()
-		WHERE id = $7 AND is_active
+		WHERE id = $10 AND is_active
 	`, body.Name, body.Description, body.Address, body.Phone,
-		body.TableQueueEnabled, body.PickupQueueEnabled, identity.restaurantID)
+		body.TableQueueEnabled, body.PickupQueueEnabled, body.CurrencyCode,
+		logoData, logoContentType, identity.restaurantID)
 	if err != nil {
 		writeMappedError(w, r, controller.logger, fmt.Errorf("update restaurant workspace settings: %w", err))
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeMappedError(w, r, controller.logger, fmt.Errorf("commit workspace settings update: %w", err))
 		return
 	}
 	if err := writeSuccess(w, http.StatusOK, "Restaurant settings saved.", struct{}{}); err != nil {

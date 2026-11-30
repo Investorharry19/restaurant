@@ -1,4 +1,12 @@
 import type { DataDecoder } from "./client";
+import {
+  decodeMenuOrderItems,
+  decodeWorkspaceMenuItems,
+  isCurrencyCode,
+  type CurrencyCode,
+  type MenuOrderItem,
+  type WorkspaceMenuItem,
+} from "./menu";
 
 export type WorkspaceOverview = {
   id: string;
@@ -7,6 +15,9 @@ export type WorkspaceOverview = {
   description: string | null;
   address: string | null;
   phone: string | null;
+  logoUrl: string | null;
+  currencyCode: CurrencyCode;
+  currencyChangeAllowed: boolean;
   timezone: string;
   role: "OWNER" | "MANAGER" | "STAFF";
   guestUrl: string;
@@ -51,6 +62,11 @@ export type WorkspaceOrder = {
   status:
     "PENDING" | "ACCEPTED" | "PREPARING" | "READY" | "PICKED_UP" | "CANCELLED";
   notes: string | null;
+  customerName: string | null;
+  customerPhone: string | null;
+  currencyCode: CurrencyCode;
+  totalCents: number;
+  items: MenuOrderItem[];
   createdAt: string;
 };
 
@@ -236,6 +252,14 @@ export const decodeWorkspaceOverview: DataDecoder<WorkspaceOverview> = (
     !isNullableString(value.description) ||
     !isNullableString(value.address) ||
     !isNullableString(value.phone) ||
+    !isNullableString(value.logoUrl) ||
+    (value.logoUrl !== null &&
+      (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.slug) ||
+        !new RegExp(
+          `^/api/public/restaurants/${value.slug}/logo(?:\\?v=\\d+)?$`,
+        ).test(value.logoUrl))) ||
+    !isCurrencyCode(value.currencyCode) ||
+    typeof value.currencyChangeAllowed !== "boolean" ||
     !isString(value.timezone) ||
     !isRole(value.role) ||
     !isString(value.guestUrl) ||
@@ -256,6 +280,9 @@ export const decodeWorkspaceOverview: DataDecoder<WorkspaceOverview> = (
     description: value.description,
     address: value.address,
     phone: value.phone,
+    logoUrl: value.logoUrl,
+    currencyCode: value.currencyCode,
+    currencyChangeAllowed: value.currencyChangeAllowed,
     timezone: value.timezone,
     role: value.role,
     guestUrl: value.guestUrl,
@@ -356,6 +383,11 @@ export const decodeWorkspaceOrders: DataDecoder<WorkspaceOrder[]> = (value) => {
       !isCount(order.orderNumber) ||
       !isOrderStatus(order.status) ||
       !isNullableString(order.notes) ||
+      !isNullableString(order.customerName) ||
+      !isNullableString(order.customerPhone) ||
+      !isCurrencyCode(order.currencyCode) ||
+      !isCount(order.totalCents) ||
+      !Array.isArray(order.items) ||
       !isDate(order.createdAt)
     ) {
       throw new TypeError("The restaurant orders response is invalid.");
@@ -365,10 +397,18 @@ export const decodeWorkspaceOrders: DataDecoder<WorkspaceOrder[]> = (value) => {
       orderNumber: order.orderNumber,
       status: order.status,
       notes: order.notes,
+      customerName: order.customerName,
+      customerPhone: order.customerPhone,
+      currencyCode: order.currencyCode,
+      totalCents: order.totalCents,
+      items: decodeMenuOrderItems(order.items),
       createdAt: order.createdAt,
     };
   });
 };
+
+export const decodeWorkspaceMenu: DataDecoder<WorkspaceMenuItem[]> = (value) =>
+  decodeWorkspaceMenuItems(value);
 
 export const decodeWorkspaceStaff: DataDecoder<WorkspaceStaff> = (value) => {
   if (

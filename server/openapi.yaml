@@ -3,11 +3,44 @@ info:
   title: Restaurant Queue API
   version: 0.1.0
   description: API contract for the restaurant queue and order notification platform.
+tags:
+  - name: System
+    description: API health and dependency readiness.
+  - name: Public Restaurants
+    description: Public restaurant discovery and branding.
+  - name: Customer Tickets
+    description: Public ticket status, live updates, and browser push subscriptions.
+  - name: Menu
+    description: Restaurant pickup menu and customer ordering.
+  - name: Owner Accounts
+    description: Owner registration, email verification, and owner sessions.
+  - name: Owner Applications
+    description: Restaurant application submission, review status, and resubmission.
+  - name: Owner Workspace
+    description: Restaurant profile, live workspace counts, events, and QR codes.
+  - name: Queue
+    description: Table queue listing and ticket operations.
+  - name: Pickup Orders
+    description: Pickup order listing and status operations.
+  - name: Tables
+    description: Table management and guest assignments.
+  - name: Staff
+    description: Staff sessions and in-restaurant operations.
+  - name: Staff Invitations
+    description: Public staff invitation lookup and acceptance.
+  - name: Analytics and Notifications
+    description: Restaurant activity analytics and push notification history.
+  - name: Platform Authentication
+    description: Platform administrator sign-in and session operations.
+  - name: Platform Applications
+    description: Platform restaurant application review and administration.
 servers:
   - url: /
 paths:
   /healthz:
     get:
+      tags:
+        - System
       operationId: getHealth
       summary: Check whether the API process is alive
       responses:
@@ -19,6 +52,8 @@ paths:
                 $ref: "#/components/schemas/SuccessEnvelope"
   /readyz:
     get:
+      tags:
+        - System
       operationId: getReadiness
       summary: Check whether the API can serve requests
       responses:
@@ -36,6 +71,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/public/tickets/{publicToken}:
     get:
+      tags:
+        - Customer Tickets
       operationId: getPublicTicket
       summary: Read the status of a private queue or pickup ticket
       parameters:
@@ -47,13 +84,19 @@ paths:
             pattern: "^[A-Za-z0-9_-]{43}$"
       responses:
         "200":
-          $ref: "#/components/responses/WorkspaceResponse"
+          description: The ticket status and, for menu orders, its price snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicTicketStatusEnvelope"
         "404":
           $ref: "#/components/responses/WorkspaceError"
         "429":
           $ref: "#/components/responses/WorkspaceError"
   /api/public/tickets/{publicToken}/events:
     get:
+      tags:
+        - Customer Tickets
       operationId: streamPublicTicketEvents
       summary: Subscribe to updates for a private queue or pickup ticket
       parameters:
@@ -76,6 +119,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/public/push/vapid-key:
     get:
+      tags:
+        - Customer Tickets
       operationId: getPublicPushVapidKey
       summary: Read the public VAPID key for browser push subscriptions
       responses:
@@ -85,6 +130,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/public/tickets/{publicToken}/push-subscriptions:
     put:
+      tags:
+        - Customer Tickets
       operationId: savePublicTicketPushSubscription
       summary: Enable push notifications for a private ticket
       parameters:
@@ -113,6 +160,8 @@ paths:
         "503":
           $ref: "#/components/responses/WorkspaceError"
     delete:
+      tags:
+        - Customer Tickets
       operationId: deletePublicTicketPushSubscription
       summary: Disable push notifications for a private ticket on this device
       parameters:
@@ -144,6 +193,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/staff/events:
     get:
+      tags:
+        - Staff
       operationId: streamStaffEvents
       summary: Subscribe to updates for the active staff restaurant
       security:
@@ -159,6 +210,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/staff/queues/{queueID}/call-next:
     post:
+      tags:
+        - Staff
       operationId: callNextStaffQueueTicket
       summary: Atomically claim the oldest waiting ticket in a table queue
       security:
@@ -180,6 +233,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/public/accounts:
     post:
+      tags:
+        - Owner Accounts
       operationId: registerOwnerAccount
       summary: Register an owner account and send an email verification link
       parameters:
@@ -217,6 +272,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/public/accounts/verify:
     post:
+      tags:
+        - Owner Accounts
       operationId: verifyOwnerEmail
       summary: Verify an owner email and create an owner session
       parameters:
@@ -247,6 +304,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/public/accounts/verification/resend:
     post:
+      tags:
+        - Owner Accounts
       operationId: resendOwnerVerification
       summary: Send a new verification link when the account needs verification
       parameters:
@@ -284,6 +343,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/owner/auth/login:
     post:
+      tags:
+        - Owner Accounts
       operationId: loginOwner
       summary: Sign in with an email-verified owner account
       parameters:
@@ -326,6 +387,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/owner/auth/logout:
     post:
+      tags:
+        - Owner Accounts
       operationId: logoutOwner
       summary: End the current owner session
       parameters:
@@ -339,6 +402,8 @@ paths:
                 $ref: "#/components/schemas/SuccessEnvelope"
   /api/owner/auth/me:
     get:
+      tags:
+        - Owner Accounts
       operationId: getOwnerSession
       summary: Read the current verified owner account
       security:
@@ -358,6 +423,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/owner/applications:
     post:
+      tags:
+        - Owner Applications
       operationId: createBusinessApplication
       summary: Submit a restaurant application as a verified owner
       security:
@@ -403,6 +470,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/owner/applications/{statusToken}:
     get:
+      tags:
+        - Owner Applications
       operationId: getRejectedBusinessApplicationForEdit
       summary: Read a rejected application owned by the current owner
       security:
@@ -421,6 +490,8 @@ paths:
         "404":
           $ref: "#/components/responses/WorkspaceError"
     patch:
+      tags:
+        - Owner Applications
       operationId: resubmitRejectedBusinessApplication
       summary: Update and resubmit a rejected application owned by the current owner
       security:
@@ -451,6 +522,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/applications/{statusToken}/logo:
     get:
+      tags:
+        - Owner Applications
       operationId: getRejectedBusinessApplicationLogo
       summary: Read the logo from a rejected application owned by the current owner
       security:
@@ -475,6 +548,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/public/applications/{statusToken}:
     get:
+      tags:
+        - Owner Applications
       operationId: getBusinessApplicationStatus
       summary: Read an application using its private status token
       parameters:
@@ -499,6 +574,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/public/restaurants/{slug}:
     get:
+      tags:
+        - Public Restaurants
       operationId: getPublicRestaurant
       summary: Read public restaurant details and available queue services
       parameters:
@@ -512,8 +589,44 @@ paths:
                 $ref: "#/components/schemas/PublicRestaurantEnvelope"
         "404":
           $ref: "#/components/responses/WorkspaceError"
+  /api/public/restaurants/{slug}/orders:
+    post:
+      tags:
+        - Menu
+      operationId: createPublicPickupOrder
+      summary: Place an itemized pickup order from the restaurant menu
+      parameters:
+        - $ref: "#/components/parameters/RestaurantSlug"
+        - $ref: "#/components/parameters/BrowserMutationHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerPickupOrderRequest"
+      responses:
+        "201":
+          description: The pickup ticket created for the submitted order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedPublicTicketEnvelope"
+        "400":
+          $ref: "#/components/responses/WorkspaceError"
+        "404":
+          $ref: "#/components/responses/WorkspaceError"
+        "409":
+          description: The pickup queue or one of the selected menu items is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/WorkspaceError"
   /api/public/restaurants/{slug}/logo:
     get:
+      tags:
+        - Public Restaurants
       operationId: getPublicRestaurantLogo
       summary: Read a restaurant's public logo
       parameters:
@@ -542,6 +655,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/WorkspaceSlug"
     get:
+      tags:
+        - Owner Workspace
       operationId: getOwnerWorkspace
       summary: Read restaurant details and live workspace counts
       security:
@@ -549,14 +664,20 @@ paths:
         - StaffSession: []
       responses:
         "200":
-          $ref: "#/components/responses/WorkspaceResponse"
+          description: Restaurant profile, currency, and workspace counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceOverviewEnvelope"
         "401":
           $ref: "#/components/responses/WorkspaceError"
         "404":
           $ref: "#/components/responses/WorkspaceError"
     patch:
+      tags:
+        - Owner Workspace
       operationId: updateOwnerWorkspace
-      summary: Update restaurant profile and queue availability
+      summary: Update restaurant profile, logo, and queue availability
       description: Requires an owner or manager membership.
       security:
         - OwnerSession: []
@@ -568,7 +689,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/WorkspaceMutation"
+              $ref: "#/components/schemas/WorkspaceSettingsMutation"
       responses:
         "200":
           $ref: "#/components/responses/WorkspaceResponse"
@@ -578,8 +699,121 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
         "403":
           $ref: "#/components/responses/WorkspaceError"
+  /api/owner/workspaces/{slug}/menu:
+    get:
+      tags:
+        - Menu
+      operationId: listOwnerWorkspaceMenu
+      summary: List menu items and availability for a restaurant
+      security:
+        - OwnerSession: []
+        - StaffSession: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceSlug"
+      responses:
+        "200":
+          description: Menu items ordered by creation time.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceMenuItemsEnvelope"
+        "401":
+          $ref: "#/components/responses/WorkspaceError"
+        "403":
+          $ref: "#/components/responses/WorkspaceError"
+    post:
+      tags:
+        - Menu
+      operationId: createOwnerWorkspaceMenuItem
+      summary: Add an item to the pickup menu
+      security:
+        - OwnerSession: []
+        - StaffSession: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceSlug"
+        - $ref: "#/components/parameters/BrowserMutationHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuItemMutation"
+      responses:
+        "201":
+          description: The created menu item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceMenuItemEnvelope"
+        "400":
+          $ref: "#/components/responses/WorkspaceError"
+        "401":
+          $ref: "#/components/responses/WorkspaceError"
+        "403":
+          $ref: "#/components/responses/WorkspaceError"
+  /api/owner/workspaces/{slug}/menu/{itemID}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceSlug"
+      - name: itemID
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags:
+        - Menu
+      operationId: updateOwnerWorkspaceMenuItem
+      summary: Update a menu item's details, price, or availability
+      security:
+        - OwnerSession: []
+        - StaffSession: []
+      parameters:
+        - $ref: "#/components/parameters/BrowserMutationHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuItemMutation"
+      responses:
+        "200":
+          description: The updated menu item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceMenuItemEnvelope"
+        "400":
+          $ref: "#/components/responses/WorkspaceError"
+        "401":
+          $ref: "#/components/responses/WorkspaceError"
+        "403":
+          $ref: "#/components/responses/WorkspaceError"
+        "404":
+          $ref: "#/components/responses/WorkspaceError"
+    delete:
+      tags:
+        - Menu
+      operationId: deleteOwnerWorkspaceMenuItem
+      summary: Remove an item from the pickup menu
+      security:
+        - OwnerSession: []
+        - StaffSession: []
+      parameters:
+        - $ref: "#/components/parameters/BrowserMutationHeader"
+      responses:
+        "200":
+          $ref: "#/components/responses/WorkspaceResponse"
+        "401":
+          $ref: "#/components/responses/WorkspaceError"
+        "403":
+          $ref: "#/components/responses/WorkspaceError"
+        "404":
+          $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/qr:
     get:
+      tags:
+        - Owner Workspace
       operationId: getOwnerWorkspaceQR
       summary: Download a QR code for the public restaurant page
       security:
@@ -604,6 +838,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/queue:
     get:
+      tags:
+        - Queue
       operationId: listOwnerWorkspaceQueue
       summary: List active table-queue tickets for the business day
       security:
@@ -618,6 +854,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/queue/call-next:
     post:
+      tags:
+        - Queue
       operationId: callNextOwnerWorkspaceTicket
       summary: Atomically call the oldest waiting table-queue ticket
       security:
@@ -635,6 +873,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/events:
     get:
+      tags:
+        - Owner Workspace
       operationId: streamOwnerWorkspaceEvents
       summary: Subscribe to restaurant operations updates
       security:
@@ -653,6 +893,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/queue/{ticketID}:
     patch:
+      tags:
+        - Queue
       operationId: updateOwnerWorkspaceTicket
       summary: Advance or cancel a table-queue ticket
       security:
@@ -687,6 +929,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/orders:
     get:
+      tags:
+        - Pickup Orders
       operationId: listOwnerWorkspaceOrders
       summary: List pickup orders for the restaurant
       security:
@@ -696,10 +940,16 @@ paths:
         - $ref: "#/components/parameters/WorkspaceSlug"
       responses:
         "200":
-          $ref: "#/components/responses/WorkspaceResponse"
+          description: Recent restaurant orders with customer details and itemized price snapshots.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceOrdersEnvelope"
         "401":
           $ref: "#/components/responses/WorkspaceError"
     post:
+      tags:
+        - Pickup Orders
       operationId: createOwnerWorkspaceOrder
       summary: Create a pickup order and one-time pickup code
       security:
@@ -725,6 +975,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/orders/{orderID}/status:
     patch:
+      tags:
+        - Pickup Orders
       operationId: updateOwnerWorkspaceOrderStatus
       summary: Advance or cancel a pickup order
       security:
@@ -759,6 +1011,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/tables:
     get:
+      tags:
+        - Tables
       operationId: listOwnerWorkspaceTables
       summary: List restaurant tables and active assignments
       security:
@@ -770,6 +1024,8 @@ paths:
         "200":
           $ref: "#/components/responses/WorkspaceResponse"
     post:
+      tags:
+        - Tables
       operationId: createOwnerWorkspaceTable
       summary: Add a restaurant table
       description: Requires an owner or manager membership.
@@ -792,6 +1048,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/tables/{tableID}:
     patch:
+      tags:
+        - Tables
       operationId: updateOwnerWorkspaceTable
       summary: Rename, resize, activate, or deactivate a table
       description: Requires an owner or manager membership.
@@ -822,6 +1080,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/tables/{tableID}/assignments:
     post:
+      tags:
+        - Tables
       operationId: assignOwnerWorkspaceTable
       summary: Seat an arrived guest at an available table
       security:
@@ -854,6 +1114,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/tables/{tableID}/assignments/{assignmentID}:
     delete:
+      tags:
+        - Tables
       operationId: releaseOwnerWorkspaceTable
       summary: Release an occupied table
       security:
@@ -881,6 +1143,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/staff:
     get:
+      tags:
+        - Staff
       operationId: listOwnerWorkspaceStaff
       summary: List active team members and pending invitations
       description: Requires an owner or manager membership.
@@ -896,6 +1160,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/staff/invitations:
     post:
+      tags:
+        - Staff
       operationId: createOwnerWorkspaceStaffInvitation
       summary: Invite a manager or staff member by email
       description: Requires an owner or manager membership.
@@ -928,6 +1194,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/staff/{userID}:
     delete:
+      tags:
+        - Staff
       operationId: deactivateOwnerWorkspaceStaff
       summary: Remove a staff member's restaurant access
       description: Requires an owner or manager membership.
@@ -950,6 +1218,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/staff/invitations/{invitationID}:
     delete:
+      tags:
+        - Staff
       operationId: revokeOwnerWorkspaceStaffInvitation
       summary: Revoke a pending staff invitation
       description: Requires an owner or manager membership.
@@ -972,6 +1242,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/owner/workspaces/{slug}/analytics:
     get:
+      tags:
+        - Analytics and Notifications
       operationId: getOwnerWorkspaceAnalytics
       summary: Read today's queue and pickup-order activity
       security:
@@ -984,6 +1256,8 @@ paths:
           $ref: "#/components/responses/WorkspaceResponse"
   /api/owner/workspaces/{slug}/notifications:
     get:
+      tags:
+        - Analytics and Notifications
       operationId: listOwnerWorkspaceNotifications
       summary: Read up to 100 recorded notification attempts
       description: Notification records do not indicate that a customer received or read a message.
@@ -997,6 +1271,8 @@ paths:
           $ref: "#/components/responses/WorkspaceResponse"
   /api/public/staff-invitations/{token}:
     get:
+      tags:
+        - Staff Invitations
       operationId: getStaffInvitation
       summary: Read public details for a pending staff invitation
       parameters:
@@ -1013,6 +1289,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/public/staff-invitations/accept:
     post:
+      tags:
+        - Staff Invitations
       operationId: acceptStaffInvitation
       summary: Accept an invitation and create a staff session
       parameters:
@@ -1032,6 +1310,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/platform/auth/login:
     post:
+      tags:
+        - Platform Authentication
       operationId: loginPlatformAdmin
       summary: Sign in as a platform administrator
       parameters:
@@ -1068,6 +1348,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/platform/auth/logout:
     post:
+      tags:
+        - Platform Authentication
       operationId: logoutPlatformAdmin
       summary: End the current platform administrator session
       parameters:
@@ -1081,6 +1363,8 @@ paths:
                 $ref: "#/components/schemas/SuccessEnvelope"
   /api/platform/auth/me:
     get:
+      tags:
+        - Platform Authentication
       operationId: getPlatformAdminSession
       summary: Read the current platform administrator session
       security:
@@ -1100,6 +1384,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/platform/applications:
     get:
+      tags:
+        - Platform Applications
       operationId: listBusinessApplications
       summary: List restaurant applications for review
       security:
@@ -1133,6 +1419,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/platform/applications/{applicationID}/logo:
     get:
+      tags:
+        - Platform Applications
       operationId: getApplicationLogoForReview
       summary: Read an application logo for an authenticated platform administrator
       security:
@@ -1162,6 +1450,8 @@ paths:
           $ref: "#/components/responses/WorkspaceError"
   /api/platform/applications/{applicationID}/approve:
     post:
+      tags:
+        - Platform Applications
       operationId: approveBusinessApplication
       summary: Approve an application and create its restaurant and owner
       security:
@@ -1201,6 +1491,8 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/platform/applications/{applicationID}/reject:
     post:
+      tags:
+        - Platform Applications
       operationId: rejectBusinessApplication
       summary: Decline an application with a note for the owner
       security:
@@ -1330,9 +1622,444 @@ components:
         message:
           type: string
         data: {}
+    WorkspaceOverviewEnvelope:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          const: true
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/WorkspaceOverview"
+    WorkspaceOverview:
+      type: object
+      required:
+        [
+          id,
+          name,
+          slug,
+          description,
+          address,
+          phone,
+          logoUrl,
+          currencyCode,
+          currencyChangeAllowed,
+          timezone,
+          role,
+          guestUrl,
+          tableQueueEnabled,
+          pickupQueueEnabled,
+          waitingTables,
+          arrivedTables,
+          openOrders,
+          availableTables,
+          activeStaff,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: [string, "null"]
+        address:
+          type: [string, "null"]
+        phone:
+          type: [string, "null"]
+        logoUrl:
+          type: [string, "null"]
+          format: uri-reference
+        currencyCode:
+          $ref: "#/components/schemas/CurrencyCode"
+        currencyChangeAllowed:
+          type: boolean
+        timezone:
+          type: string
+        role:
+          type: string
+          enum: [OWNER, MANAGER, STAFF]
+        guestUrl:
+          type: string
+          format: uri
+        tableQueueEnabled:
+          type: boolean
+        pickupQueueEnabled:
+          type: boolean
+        waitingTables:
+          type: integer
+          minimum: 0
+        arrivedTables:
+          type: integer
+          minimum: 0
+        openOrders:
+          type: integer
+          minimum: 0
+        availableTables:
+          type: integer
+          minimum: 0
+        activeStaff:
+          type: integer
+          minimum: 0
+    WorkspaceOrdersEnvelope:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          const: true
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceOrder"
+    WorkspaceOrder:
+      type: object
+      required:
+        [
+          id,
+          orderNumber,
+          status,
+          notes,
+          customerName,
+          customerPhone,
+          currencyCode,
+          totalCents,
+          items,
+          createdAt,
+        ]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderNumber:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED, PREPARING, READY, PICKED_UP, CANCELLED]
+        notes:
+          type: [string, "null"]
+        customerName:
+          type: [string, "null"]
+        customerPhone:
+          type: [string, "null"]
+        currencyCode:
+          $ref: "#/components/schemas/CurrencyCode"
+        totalCents:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuOrderItem"
+        createdAt:
+          type: string
+          format: date-time
+    CreatedPublicTicketEnvelope:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          const: true
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/CreatedPublicTicket"
+    CreatedPublicTicket:
+      type: object
+      required: [publicToken, ticketNumber, type, status, expiresAt]
+      properties:
+        publicToken:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+        ticketNumber:
+          type: integer
+          minimum: 1
+        type:
+          const: PICKUP
+        status:
+          const: WAITING
+        expiresAt:
+          type: string
+          format: date-time
+    PublicTicketStatusEnvelope:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          const: true
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/PublicTicketStatus"
+    PublicTicketStatus:
+      type: object
+      required:
+        [
+          restaurantName,
+          ticketNumber,
+          type,
+          status,
+          partySize,
+          queuePosition,
+          positionMessage,
+          nextStep,
+          orderItems,
+          totalCents,
+          currencyCode,
+          createdAt,
+          updatedAt,
+          expiresAt,
+        ]
+      properties:
+        restaurantName:
+          type: string
+        ticketNumber:
+          type: integer
+          minimum: 1
+        type:
+          type: string
+          enum: [TABLE, PICKUP]
+        status:
+          type: string
+          enum:
+            [
+              WAITING,
+              CALLED,
+              ARRIVED,
+              SEATED,
+              NO_SHOW,
+              PREPARING,
+              READY,
+              PICKED_UP,
+              CANCELLED,
+              EXPIRED,
+            ]
+        partySize:
+          type: [integer, "null"]
+        queuePosition:
+          type: [integer, "null"]
+        positionMessage:
+          type: string
+        nextStep:
+          type: string
+        orderItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuOrderItem"
+        totalCents:
+          type: integer
+          minimum: 0
+        currencyCode:
+          anyOf:
+            - $ref: "#/components/schemas/CurrencyCode"
+            - type: "null"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+    WorkspaceMenuItemsEnvelope:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          const: true
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceMenuItem"
+    WorkspaceMenuItemEnvelope:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          const: true
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/WorkspaceMenuItem"
+    CurrencyCode:
+      type: string
+      enum:
+        [
+          AED,
+          AUD,
+          BDT,
+          BRL,
+          CAD,
+          CHF,
+          CZK,
+          DKK,
+          EGP,
+          EUR,
+          GBP,
+          GHS,
+          HKD,
+          IDR,
+          INR,
+          KES,
+          LKR,
+          MAD,
+          MYR,
+          NGN,
+          NOK,
+          NPR,
+          NZD,
+          PHP,
+          PKR,
+          PLN,
+          SAR,
+          SEK,
+          SGD,
+          THB,
+          TRY,
+          TWD,
+          UAH,
+          USD,
+          ZAR,
+        ]
+    MenuItem:
+      type: object
+      required: [id, name, description, priceCents]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, "null"]
+        priceCents:
+          type: integer
+          minimum: 1
+          maximum: 100000000
+    WorkspaceMenuItem:
+      allOf:
+        - $ref: "#/components/schemas/MenuItem"
+        - type: object
+          required: [isAvailable, createdAt]
+          properties:
+            isAvailable:
+              type: boolean
+            createdAt:
+              type: string
+              format: date-time
+    MenuOrderItem:
+      type: object
+      required: [name, quantity, unitPriceCents]
+      properties:
+        name:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 20
+        unitPriceCents:
+          type: integer
+          minimum: 1
+          maximum: 100000000
+    MenuItemMutation:
+      type: object
+      additionalProperties: false
+      required: [name, priceCents]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 500
+        priceCents:
+          type: integer
+          minimum: 1
+          maximum: 100000000
+        isAvailable:
+          type: boolean
+    CustomerPickupOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [displayName, items]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        phone:
+          type: string
+          maxLength: 50
+        notes:
+          type: string
+          maxLength: 2000
+        items:
+          type: array
+          minItems: 1
+          maxItems: 25
+          items:
+            type: object
+            additionalProperties: false
+            required: [menuItemId, quantity]
+            properties:
+              menuItemId:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 20
     WorkspaceMutation:
       type: object
       additionalProperties: true
+    WorkspaceSettingsMutation:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          name,
+          description,
+          address,
+          phone,
+          tableQueueEnabled,
+          pickupQueueEnabled,
+        ]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        address:
+          type: string
+          maxLength: 500
+        phone:
+          type: string
+          maxLength: 50
+        tableQueueEnabled:
+          type: boolean
+        pickupQueueEnabled:
+          type: boolean
+        currencyCode:
+          $ref: "#/components/schemas/CurrencyCode"
+        logoBase64:
+          type: string
+          contentEncoding: base64
+          description: Optional PNG or JPEG logo data, no larger than 512 KiB decoded; provide it with logoContentType.
+        logoContentType:
+          type: string
+          enum: [image/png, image/jpeg]
+          description: MIME type matching the uploaded logo data.
     SuccessEnvelope:
       type: object
       required: [success, message, data]
@@ -1420,7 +2147,16 @@ components:
           $ref: "#/components/schemas/PublicRestaurant"
     PublicRestaurant:
       type: object
-      required: [name, description, logoUrl, isActive, enabledQueueTypes]
+      required:
+        [
+          name,
+          description,
+          logoUrl,
+          isActive,
+          enabledQueueTypes,
+          currencyCode,
+          menuItems,
+        ]
       properties:
         name:
           type: string
@@ -1429,6 +2165,7 @@ components:
         logoUrl:
           type: [string, "null"]
           format: uri-reference
+          description: Public logo endpoint; its numeric version query changes when restaurant settings are saved.
         isActive:
           type: boolean
         enabledQueueTypes:
@@ -1436,6 +2173,13 @@ components:
           items:
             type: string
             enum: [TABLE, PICKUP]
+        currencyCode:
+          $ref: "#/components/schemas/CurrencyCode"
+        menuItems:
+          type: array
+          description: Available menu items, included only when pickup ordering is enabled.
+          items:
+            $ref: "#/components/schemas/MenuItem"
     OwnerApplicationDraftEnvelope:
       type: object
       required: [success, message, data]

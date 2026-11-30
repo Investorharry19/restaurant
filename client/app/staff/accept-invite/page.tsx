@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
 import { Suspense } from "react";
 import { AcceptStaffInvite } from "./accept-staff-invite";
 import styles from "../../account/owner-account.module.css";
@@ -34,6 +36,21 @@ function InviteLoading() {
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
+        <header className={styles.header}>
+          <Link
+            aria-label="Osteria Queue home"
+            className={styles.wordmark}
+            href="/"
+          >
+            <Image
+              src="/osteria_queue_brand_logo.svg"
+              alt=""
+              width={40}
+              height={40}
+            />
+            <span>Osteria Queue</span>
+          </Link>
+        </header>
         <section className={styles.accountPanel} aria-labelledby="invite-title">
           <h1 id="invite-title">Join the restaurant team.</h1>
           <p className={styles.status} role="status">

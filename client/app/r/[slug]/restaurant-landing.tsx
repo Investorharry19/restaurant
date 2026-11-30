@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "../../../lib/api/client";
+import { formatMoney } from "../../../lib/api/menu";
 import { decodeCreatedTicket } from "../../../lib/api/tickets";
 import {
   decodePublicRestaurant,
@@ -58,6 +59,12 @@ function getLoadErrorMessage(error: unknown): string {
 function getTicketErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
+      case "MENU_ITEM_UNAVAILABLE":
+        return "A menu item just changed availability. Reload the page to review the current menu.";
+      case "PICKUP_ORDER_INVALID":
+        return "Add at least one menu item and check your name before submitting.";
+      case "ORDER_RATE_LIMITED":
+        return "Too many orders were submitted. Wait a moment, then try again.";
       case "PICKUP_CODE_INVALID":
         return "We couldn't find an active order for that code. Check it with the restaurant team and try again.";
       case "PICKUP_TICKET_EXISTS":
@@ -87,11 +94,18 @@ export function RestaurantLanding({ slug }: { slug: string }) {
     slug: string;
     type: PublicQueueType;
   } | null>(null);
+  const [pickupTracking, setPickupTracking] = useState<{
+    slug: string;
+    tracking: boolean;
+  } | null>(null);
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [ticketError, setTicketError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const requestKey = `${slug}:${retryCount}`;
   const selectedQueue = selection?.slug === slug ? selection.type : null;
+  const isTrackingPickup =
+    pickupTracking?.slug === slug && pickupTracking.tracking;
   const loadState: LoadState =
     loadedState?.key === requestKey ? loadedState.state : { kind: "loading" };
 
@@ -156,13 +170,22 @@ export function RestaurantLanding({ slug }: { slug: string }) {
 
   const { restaurant } = loadState;
   const hasEnabledQueues = restaurant.enabledQueueTypes.length > 0;
-  const selectedTitle = queueChoices.find(
-    (choice) => choice.type === selectedQueue,
-  )?.title;
+  const hasPublicMenu = restaurantMenuAvailable(restaurant);
+  const selectedTitle =
+    queueChoices.find((choice) => choice.type === selectedQueue)?.type ===
+      "PICKUP" && hasPublicMenu
+      ? "Order pickup"
+      : queueChoices.find((choice) => choice.type === selectedQueue)?.title;
+  const selectedMenuItemCount = restaurant.menuItems.filter(
+    (item) => (quantities[item.id] ?? 0) > 0,
+  ).length;
 
   async function submitTicket(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedQueue || isSubmitting) {
+      return;
+    }
+    if (selectedQueue === "PICKUP" && hasPublicMenu && !isTrackingPickup) {
       return;
     }
 
@@ -205,20 +228,69 @@ export function RestaurantLanding({ slug }: { slug: string }) {
     }
   }
 
+  async function submitPickupOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSubmitting || !hasPublicMenu) {
+      return;
+    }
+
+    const formData = new FormData(event.currentTarget);
+    const items = restaurant.menuItems
+      .map((item) => ({
+        menuItemId: item.id,
+        quantity: quantities[item.id] ?? 0,
+      }))
+      .filter((item) => item.quantity > 0);
+    if (items.length === 0) {
+      setTicketError("Choose at least one item to continue.");
+      return;
+    }
+    if (items.length > 25) {
+      setTicketError("Choose no more than 25 different menu items.");
+      return;
+    }
+
+    setTicketError(null);
+    setIsSubmitting(true);
+    try {
+      const ticket = await apiRequest(
+        `/api/public/restaurants/${encodeURIComponent(slug)}/orders`,
+        decodeCreatedTicket,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            displayName: String(formData.get("displayName") ?? "").trim(),
+            phone: String(formData.get("phone") ?? "").trim(),
+            notes: String(formData.get("notes") ?? "").trim(),
+            items,
+          }),
+        },
+      );
+      router.push(`/t/${encodeURIComponent(ticket.publicToken)}`);
+    } catch (error: unknown) {
+      setTicketError(getTicketErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <main className={styles.page}>
       <div className={styles.shell}>
         <header className={styles.restaurantHeader}>
-          {restaurant.logoUrl && (
-            <Image
-              alt={`${restaurant.name} logo`}
-              className={styles.restaurantLogo}
-              height={72}
-              src={restaurant.logoUrl}
-              unoptimized
-              width={72}
-            />
-          )}
+          <Image
+            alt={
+              restaurant.logoUrl
+                ? `${restaurant.name} logo`
+                : "Osteria Queue logo"
+            }
+            className={styles.restaurantLogo}
+            height={72}
+            src={restaurant.logoUrl ?? "/osteria_queue_brand_logo.svg"}
+            unoptimized={Boolean(restaurant.logoUrl)}
+            width={72}
+          />
           <div className={styles.restaurantIdentity}>
             <h1>{restaurant.name}</h1>
             {restaurant.description && (
@@ -247,6 +319,12 @@ export function RestaurantLanding({ slug }: { slug: string }) {
               {queueChoices.map(({ type, title, description, Icon }) => {
                 const enabled = restaurant.enabledQueueTypes.includes(type);
                 const selected = selectedQueue === type;
+                const choiceTitle =
+                  type === "PICKUP" && hasPublicMenu ? "Order pickup" : title;
+                const choiceDescription =
+                  type === "PICKUP" && hasPublicMenu
+                    ? "Choose from the menu and follow your order."
+                    : description;
 
                 return (
                   <button
@@ -256,6 +334,9 @@ export function RestaurantLanding({ slug }: { slug: string }) {
                     key={type}
                     onClick={() => {
                       setSelection({ slug, type });
+                      if (type === "PICKUP") {
+                        setPickupTracking({ slug, tracking: false });
+                      }
                       setTicketError(null);
                     }}
                     type="button"
@@ -268,9 +349,9 @@ export function RestaurantLanding({ slug }: { slug: string }) {
                     </span>
                     <Icon className={styles.serviceIcon} aria-hidden="true" />
                     <span className={styles.choiceText}>
-                      <span className={styles.choiceTitle}>{title}</span>
+                      <span className={styles.choiceTitle}>{choiceTitle}</span>
                       <span className={styles.choiceDescription}>
-                        {description}
+                        {choiceDescription}
                       </span>
                     </span>
                     <span
@@ -301,92 +382,240 @@ export function RestaurantLanding({ slug }: { slug: string }) {
               aria-labelledby="ticket-form-title"
               className={styles.ticketFormSection}
             >
-              <div className={styles.ticketFormHeading}>
-                <h3 id="ticket-form-title">
-                  {selectedQueue === "TABLE"
-                    ? "Join the table waitlist"
-                    : "Find your pickup order"}
-                </h3>
-                <p>
-                  {selectedQueue === "TABLE"
-                    ? "Tell us who to look for and how many are in your party."
-                    : "Enter the code the restaurant team gave you."}
-                </p>
-              </div>
-              <form
-                className={styles.ticketForm}
-                key={`${slug}:${selectedQueue}`}
-                onSubmit={submitTicket}
-              >
-                <label className={styles.formField}>
-                  <span>Your name</span>
-                  <input
-                    autoComplete="name"
-                    maxLength={120}
-                    name="displayName"
-                    required
-                  />
-                </label>
-
-                {selectedQueue === "TABLE" ? (
+              {selectedQueue === "PICKUP" &&
+              hasPublicMenu &&
+              !isTrackingPickup ? (
+                <form
+                  className={styles.orderForm}
+                  key={`${slug}:pickup-order`}
+                  onSubmit={(event) => void submitPickupOrder(event)}
+                >
+                  <div className={styles.ticketFormHeading}>
+                    <h3 id="ticket-form-title">Choose from the menu</h3>
+                    <p>
+                      Select your items, then leave your name for the pickup
+                      ticket. Payment is handled at pickup; this page does not
+                      collect payment.
+                    </p>
+                  </div>
+                  <ul
+                    aria-label="Available menu items"
+                    className={styles.menuList}
+                  >
+                    {restaurant.menuItems.map((item) => {
+                      const quantity = quantities[item.id] ?? 0;
+                      return (
+                        <li className={styles.menuItem} key={item.id}>
+                          <div className={styles.menuItemDetails}>
+                            <strong>{item.name}</strong>
+                            {item.description && <p>{item.description}</p>}
+                            <span>
+                              {formatMoney(
+                                item.priceCents,
+                                restaurant.currencyCode,
+                              )}
+                            </span>
+                          </div>
+                          <label className={styles.quantityControl}>
+                            <span>Quantity</span>
+                            <input
+                              aria-label={`${item.name} quantity`}
+                              max={20}
+                              min={0}
+                              onChange={(event) => {
+                                const nextQuantity = Number(
+                                  event.currentTarget.value,
+                                );
+                                setQuantities((current) => ({
+                                  ...current,
+                                  [item.id]: nextQuantity,
+                                }));
+                              }}
+                              type="number"
+                              value={quantity}
+                            />
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {selectedMenuItemCount > 25 && (
+                    <p className={styles.formError} role="alert">
+                      Choose no more than 25 different menu items.
+                    </p>
+                  )}
                   <label className={styles.formField}>
-                    <span>Party size</span>
+                    <span>Your name</span>
                     <input
-                      inputMode="numeric"
-                      max={20}
-                      min={1}
-                      name="partySize"
+                      autoComplete="name"
+                      maxLength={120}
+                      name="displayName"
                       required
-                      type="number"
                     />
                   </label>
-                ) : (
                   <label className={styles.formField}>
-                    <span>Pickup code</span>
-                    <input
-                      aria-describedby="pickup-code-help"
-                      autoCapitalize="characters"
-                      autoComplete="off"
-                      maxLength={11}
-                      name="pickupCode"
-                      placeholder="e.g. 7K2M-P9QX"
-                      required
-                      spellCheck={false}
-                      type="text"
-                    />
-                    <span className={styles.formHint} id="pickup-code-help">
-                      Use the 8-character code from the restaurant team.
+                    <span>
+                      Phone number{" "}
+                      <span className={styles.optional}>Optional</span>
                     </span>
+                    <input
+                      autoComplete="tel"
+                      maxLength={50}
+                      name="phone"
+                      type="tel"
+                    />
                   </label>
-                )}
-
-                {ticketError && (
-                  <p className={styles.formError} role="alert">
-                    {ticketError}
-                  </p>
-                )}
-
-                <div className={styles.formActions}>
-                  <button
-                    className={styles.primaryButton}
-                    disabled={isSubmitting}
-                    type="submit"
+                  <label className={styles.formField}>
+                    <span>
+                      Order note{" "}
+                      <span className={styles.optional}>Optional</span>
+                    </span>
+                    <textarea maxLength={2000} name="notes" rows={3} />
+                  </label>
+                  <div className={styles.orderTotal}>
+                    <span>Order total</span>
+                    <strong>
+                      {formatMoney(
+                        restaurant.menuItems.reduce(
+                          (total, item) =>
+                            total +
+                            item.priceCents * (quantities[item.id] ?? 0),
+                          0,
+                        ),
+                        restaurant.currencyCode,
+                      )}
+                    </strong>
+                  </div>
+                  {ticketError && (
+                    <p className={styles.formError} role="alert">
+                      {ticketError}
+                    </p>
+                  )}
+                  <div className={styles.formActions}>
+                    <button
+                      className={styles.primaryButton}
+                      disabled={
+                        isSubmitting ||
+                        selectedMenuItemCount > 25 ||
+                        !restaurant.menuItems.some(
+                          (item) => (quantities[item.id] ?? 0) > 0,
+                        )
+                      }
+                      type="submit"
+                    >
+                      {isSubmitting
+                        ? "Submitting order…"
+                        : "Submit pickup order"}
+                    </button>
+                    <button
+                      className={styles.textButton}
+                      disabled={isSubmitting}
+                      onClick={() => {
+                        setPickupTracking({ slug, tracking: true });
+                        setTicketError(null);
+                      }}
+                      type="button"
+                    >
+                      Track an order with a pickup code
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className={styles.ticketFormHeading}>
+                    <h3 id="ticket-form-title">
+                      {selectedQueue === "TABLE"
+                        ? "Join the table waitlist"
+                        : "Find your pickup order"}
+                    </h3>
+                    <p>
+                      {selectedQueue === "TABLE"
+                        ? "Tell us who to look for and how many are in your party."
+                        : "Enter the code the restaurant team gave you."}
+                    </p>
+                  </div>
+                  <form
+                    className={styles.ticketForm}
+                    key={`${slug}:${selectedQueue}`}
+                    onSubmit={submitTicket}
                   >
-                    {isSubmitting ? "Creating ticket…" : "Get my ticket"}
-                  </button>
-                  <button
-                    className={styles.textButton}
-                    disabled={isSubmitting}
-                    onClick={() => {
-                      setSelection(null);
-                      setTicketError(null);
-                    }}
-                    type="button"
-                  >
-                    Choose a different service
-                  </button>
-                </div>
-              </form>
+                    <label className={styles.formField}>
+                      <span>Your name</span>
+                      <input
+                        autoComplete="name"
+                        maxLength={120}
+                        name="displayName"
+                        required
+                      />
+                    </label>
+
+                    {selectedQueue === "TABLE" ? (
+                      <label className={styles.formField}>
+                        <span>Party size</span>
+                        <input
+                          inputMode="numeric"
+                          max={20}
+                          min={1}
+                          name="partySize"
+                          required
+                          type="number"
+                        />
+                      </label>
+                    ) : (
+                      <label className={styles.formField}>
+                        <span>Pickup code</span>
+                        <input
+                          aria-describedby="pickup-code-help"
+                          autoCapitalize="characters"
+                          autoComplete="off"
+                          maxLength={11}
+                          name="pickupCode"
+                          placeholder="e.g. 7K2M-P9QX"
+                          required
+                          spellCheck={false}
+                          type="text"
+                        />
+                        <span className={styles.formHint} id="pickup-code-help">
+                          Use the 8-character code from the restaurant team.
+                        </span>
+                      </label>
+                    )}
+
+                    {ticketError && (
+                      <p className={styles.formError} role="alert">
+                        {ticketError}
+                      </p>
+                    )}
+
+                    <div className={styles.formActions}>
+                      <button
+                        className={styles.primaryButton}
+                        disabled={isSubmitting}
+                        type="submit"
+                      >
+                        {isSubmitting ? "Creating ticket…" : "Get my ticket"}
+                      </button>
+                      <button
+                        className={styles.textButton}
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          if (selectedQueue === "PICKUP" && hasPublicMenu) {
+                            setPickupTracking({ slug, tracking: false });
+                          } else {
+                            setSelection(null);
+                          }
+                          setTicketError(null);
+                        }}
+                        type="button"
+                      >
+                        {selectedQueue === "PICKUP" && hasPublicMenu
+                          ? "Back to the menu"
+                          : "Choose a different service"}
+                      </button>
+                    </div>
+                  </form>
+                </>
+              )}
             </section>
           )}
         </section>
@@ -395,9 +624,8 @@ export function RestaurantLanding({ slug }: { slug: string }) {
           <PrivacyIcon aria-hidden="true" />
           <p>
             No account is needed. Your name and party size help the restaurant
-            manage its table waitlist; pickup tickets are linked to your order
-            code. Notifications aren&apos;t available yet, so save your ticket
-            link and refresh it for updates.
+            manage its table waitlist. Pickup orders include an itemized
+            receipt. Save your ticket link to follow its progress.
           </p>
         </footer>
       </div>
@@ -405,13 +633,32 @@ export function RestaurantLanding({ slug }: { slug: string }) {
   );
 }
 
+function restaurantMenuAvailable(restaurant: PublicRestaurant): boolean {
+  return (
+    restaurant.isActive &&
+    restaurant.enabledQueueTypes.includes("PICKUP") &&
+    restaurant.menuItems.length > 0
+  );
+}
+
 export function RestaurantLandingLoading() {
   return (
     <main className={styles.page} aria-busy="true">
       <div className={styles.shell}>
-        <p className={styles.loadingLabel} role="status">
-          Loading restaurant details
-        </p>
+        <header className={styles.restaurantHeader}>
+          <Image
+            alt="Osteria Queue logo"
+            className={styles.restaurantLogo}
+            height={72}
+            src="/osteria_queue_brand_logo.svg"
+            width={72}
+          />
+          <div className={styles.restaurantIdentity}>
+            <p className={styles.loadingLabel} role="status">
+              Loading restaurant details
+            </p>
+          </div>
+        </header>
         <div className={styles.skeletonTitle} />
         <div className={styles.skeletonDescription} />
         <div className={styles.skeletonHeading} />

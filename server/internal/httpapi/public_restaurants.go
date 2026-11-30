@@ -8,14 +8,17 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 type publicRestaurant struct {
-	Name              string   `json:"name"`
-	Description       *string  `json:"description"`
-	LogoURL           *string  `json:"logoUrl"`
-	IsActive          bool     `json:"isActive"`
-	EnabledQueueTypes []string `json:"enabledQueueTypes"`
+	Name              string           `json:"name"`
+	Description       *string          `json:"description"`
+	LogoURL           *string          `json:"logoUrl"`
+	CurrencyCode      string           `json:"currencyCode"`
+	MenuItems         []publicMenuItem `json:"menuItems"`
+	IsActive          bool             `json:"isActive"`
+	EnabledQueueTypes []string         `json:"enabledQueueTypes"`
 }
 
 type publicRestaurantReader interface {
@@ -49,34 +52,72 @@ func (reader postgresPublicRestaurantReader) FindBySlug(
 	slug string,
 ) (publicRestaurant, error) {
 	const query = `
-		SELECT name, description, is_active, table_queue_enabled, pickup_queue_enabled,
-		       logo_data IS NOT NULL
+		SELECT id::text, name, description, is_active, table_queue_enabled,
+		       pickup_queue_enabled, logo_data IS NOT NULL, updated_at, currency_code
 		FROM restaurants
 		WHERE slug = $1
 	`
 
 	var restaurant publicRestaurant
+	var restaurantID string
 	var description sql.NullString
 	var tableQueueEnabled bool
 	var pickupQueueEnabled bool
 	var hasLogo bool
+	var updatedAt time.Time
 	if err := reader.db.QueryRowContext(ctx, query, slug).Scan(
+		&restaurantID,
 		&restaurant.Name,
 		&description,
 		&restaurant.IsActive,
 		&tableQueueEnabled,
 		&pickupQueueEnabled,
 		&hasLogo,
+		&updatedAt,
+		&restaurant.CurrencyCode,
 	); err != nil {
 		return publicRestaurant{}, err
 	}
+	restaurant.MenuItems = make([]publicMenuItem, 0)
 
 	if description.Valid {
 		restaurant.Description = &description.String
 	}
 	if hasLogo {
-		logoURL := "/api/public/restaurants/" + url.PathEscape(slug) + "/logo"
+		logoURL := "/api/public/restaurants/" + url.PathEscape(slug) +
+			"/logo?v=" + fmt.Sprintf("%d", updatedAt.UnixNano())
 		restaurant.LogoURL = &logoURL
+	}
+	if restaurant.IsActive && pickupQueueEnabled {
+		rows, err := reader.db.QueryContext(ctx, `
+			SELECT id::text, name, description, price_cents
+			FROM menu_items
+			WHERE restaurant_id = $1 AND is_available
+			ORDER BY created_at, id
+		`, restaurantID)
+		if err != nil {
+			return publicRestaurant{}, fmt.Errorf("list public restaurant menu: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var item publicMenuItem
+			var itemDescription sql.NullString
+			if err := rows.Scan(
+				&item.ID,
+				&item.Name,
+				&itemDescription,
+				&item.PriceCents,
+			); err != nil {
+				return publicRestaurant{}, fmt.Errorf("scan public restaurant menu item: %w", err)
+			}
+			if itemDescription.Valid {
+				item.Description = &itemDescription.String
+			}
+			restaurant.MenuItems = append(restaurant.MenuItems, item)
+		}
+		if err := rows.Err(); err != nil {
+			return publicRestaurant{}, fmt.Errorf("read public restaurant menu: %w", err)
+		}
 	}
 	restaurant.EnabledQueueTypes = enabledQueueTypes(tableQueueEnabled, pickupQueueEnabled)
 	return restaurant, nil
@@ -144,6 +185,12 @@ func publicRestaurantHandler(
 		if err != nil {
 			writeMappedError(w, r, logger, err)
 			return
+		}
+		if restaurant.CurrencyCode == "" {
+			restaurant.CurrencyCode = "USD"
+		}
+		if restaurant.MenuItems == nil {
+			restaurant.MenuItems = make([]publicMenuItem, 0)
 		}
 
 		if err := writeSuccess(w, http.StatusOK, "Restaurant loaded.", restaurant); err != nil {

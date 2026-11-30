@@ -25,11 +25,19 @@
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   color: var(--foreground);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.02em;
   text-decoration: none;
+}
+
+.wordmark img {
+  width: 40px;
+  height: 40px;
 }
 
 .account {

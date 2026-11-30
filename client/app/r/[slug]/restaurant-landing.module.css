@@ -5,6 +5,42 @@
   color: var(--foreground);
 }
 
+.formField textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.optional {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.orderTotal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  font-size: 14px;
+}
+
+.orderTotal strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
 .shell {
   width: min(100%, 560px);
   margin: 0 auto;
@@ -24,7 +60,7 @@
   height: 72px;
   flex: 0 0 72px;
   border: 1px solid var(--hairline);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--surface-soft);
   object-fit: contain;
 }
@@ -118,6 +154,8 @@
 .routeChoice:focus-visible,
 .secondaryButton:focus-visible,
 .formField input:focus-visible,
+.formField textarea:focus-visible,
+.quantityControl input:focus-visible,
 .primaryButton:focus-visible,
 .textButton:focus-visible {
   outline: 2px solid var(--foreground);
@@ -234,6 +272,81 @@
   display: grid;
   gap: 18px;
   margin-top: 22px;
+}
+
+.orderForm {
+  display: grid;
+  gap: 20px;
+  animation: menu-reveal 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.menuList {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menuItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: 16px;
+  padding: 17px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.menuItem:last-child {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.menuItemDetails {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.menuItemDetails strong {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.menuItemDetails p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.menuItemDetails > span {
+  color: var(--foreground);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.quantityControl {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.quantityControl input {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .formField {
@@ -417,6 +530,10 @@
   font-size: 14px;
 }
 
+.restaurantHeader .loadingLabel {
+  margin: 0;
+}
+
 .skeletonTitle,
 .skeletonDescription,
 .skeletonHeading,
@@ -465,6 +582,20 @@
   }
 }
 
+@keyframes menu-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
 @media (max-width: 480px) {
   .page {
     padding-right: 20px;
@@ -491,6 +622,11 @@
 
   .ticketFormSection {
     margin-left: 0;
+  }
+
+  .menuItem {
+    grid-template-columns: minmax(0, 1fr) 76px;
+    gap: 10px;
   }
 
   .choiceAction,
@@ -521,6 +657,10 @@
   .skeletonDescription,
   .skeletonHeading,
   .skeletonChoice {
+    animation: none;
+  }
+
+  .orderForm {
     animation: none;
   }
 }

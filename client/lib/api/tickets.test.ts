@@ -43,6 +43,9 @@ describe("decodeTicketStatus", () => {
     queuePosition: 2,
     positionMessage: "",
     nextStep: "Keep this ticket handy.",
+    orderItems: [],
+    totalCents: 0,
+    currencyCode: null,
     createdAt: "2025-01-01T12:00:00Z",
     updatedAt: "2025-01-01T12:00:00Z",
     expiresAt: "2025-01-02T12:00:00Z",
@@ -54,6 +57,30 @@ describe("decodeTicketStatus", () => {
       status: "WAITING",
       partySize: 3,
       queuePosition: 2,
+    });
+  });
+
+  it("decodes an itemized pickup receipt", () => {
+    expect(
+      decodeTicketStatus({
+        ...validTicket,
+        type: "PICKUP",
+        partySize: null,
+        queuePosition: null,
+        currencyCode: "USD",
+        totalCents: 1450,
+        orderItems: [
+          {
+            name: "Margherita pizza",
+            quantity: 1,
+            unitPriceCents: 1450,
+          },
+        ],
+      }),
+    ).toMatchObject({
+      currencyCode: "USD",
+      totalCents: 1450,
+      orderItems: [{ name: "Margherita pizza", quantity: 1 }],
     });
   });
 

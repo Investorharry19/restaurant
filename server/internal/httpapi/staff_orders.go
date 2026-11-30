@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -31,11 +32,22 @@ type createOrderResponse struct {
 }
 
 type staffOrderSummary struct {
-	ID          string    `json:"id"`
-	OrderNumber int64     `json:"orderNumber"`
-	Status      string    `json:"status"`
-	Notes       *string   `json:"notes"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID            string             `json:"id"`
+	OrderNumber   int64              `json:"orderNumber"`
+	Status        string             `json:"status"`
+	Notes         *string            `json:"notes"`
+	CustomerName  *string            `json:"customerName"`
+	CustomerPhone *string            `json:"customerPhone"`
+	CurrencyCode  string             `json:"currencyCode"`
+	TotalCents    int64              `json:"totalCents"`
+	Items         []orderItemSummary `json:"items"`
+	CreatedAt     time.Time          `json:"createdAt"`
+}
+
+type orderItemSummary struct {
+	Name           string `json:"name"`
+	Quantity       int    `json:"quantity"`
+	UnitPriceCents int64  `json:"unitPriceCents"`
 }
 
 type updateOrderStatusRequest struct {
@@ -59,10 +71,27 @@ func (controller *staffAuthController) listOrders(w http.ResponseWriter, r *http
 	}
 
 	rows, err := controller.db.QueryContext(r.Context(), `
-		SELECT id::text, order_number, status, notes, created_at
-		FROM orders
-		WHERE restaurant_id = $1
-		ORDER BY created_at DESC, id DESC
+		SELECT o.id::text, o.order_number, o.status, o.notes, o.created_at,
+		       o.currency_code, customer.display_name, customer.phone,
+		       COALESCE((
+		           SELECT json_agg(json_build_object(
+		               'name', i.item_name,
+		               'quantity', i.quantity,
+		               'unitPriceCents', i.unit_price_cents
+		           ) ORDER BY i.id)
+		           FROM order_items i WHERE i.order_id = o.id
+		       ), '[]'::json)::text,
+		       COALESCE((
+		           SELECT sum(i.quantity * i.unit_price_cents)
+		           FROM order_items i WHERE i.order_id = o.id
+		       ), 0)
+		FROM orders o
+		LEFT JOIN queue_tickets t ON t.order_id = o.id
+		LEFT JOIN customer_sessions customer
+		       ON customer.id = t.customer_session_id
+		      AND customer.restaurant_id = t.restaurant_id
+		WHERE o.restaurant_id = $1
+		ORDER BY o.created_at DESC, o.id DESC
 		LIMIT 100
 	`, identity.restaurantID)
 	if err != nil {
@@ -75,18 +104,37 @@ func (controller *staffAuthController) listOrders(w http.ResponseWriter, r *http
 	for rows.Next() {
 		var order staffOrderSummary
 		var notes sql.NullString
+		var customerName sql.NullString
+		var customerPhone sql.NullString
+		var encodedItems []byte
 		if err := rows.Scan(
 			&order.ID,
 			&order.OrderNumber,
 			&order.Status,
 			&notes,
 			&order.CreatedAt,
+			&order.CurrencyCode,
+			&customerName,
+			&customerPhone,
+			&encodedItems,
+			&order.TotalCents,
 		); err != nil {
 			writeMappedError(w, r, controller.logger, fmt.Errorf("scan restaurant order: %w", err))
 			return
 		}
 		if notes.Valid {
 			order.Notes = &notes.String
+		}
+		if customerName.Valid {
+			order.CustomerName = &customerName.String
+		}
+		if customerPhone.Valid {
+			order.CustomerPhone = &customerPhone.String
+		}
+		order.Items = make([]orderItemSummary, 0)
+		if err := json.Unmarshal(encodedItems, &order.Items); err != nil {
+			writeMappedError(w, r, controller.logger, fmt.Errorf("decode restaurant order items: %w", err))
+			return
 		}
 		orders = append(orders, order)
 	}
@@ -133,12 +181,21 @@ func (controller *staffAuthController) createOrder(w http.ResponseWriter, r *htt
 		return
 	}
 	pickupCodeHash := sha256.Sum256([]byte(pickupCode))
+	tx, err := controller.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeMappedError(w, r, controller.logger, fmt.Errorf("begin order creation: %w", err))
+		return
+	}
+	defer tx.Rollback()
+
 	var timezone string
-	if err := controller.db.QueryRowContext(r.Context(), `
-		SELECT timezone
+	var currencyCode string
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT timezone, currency_code
 		FROM restaurants
 		WHERE id = $1 AND is_active
-	`, identity.restaurantID).Scan(&timezone); err != nil {
+		FOR SHARE
+	`, identity.restaurantID).Scan(&timezone, &currencyCode); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeMappedError(w, r, controller.logger, &APIError{
 				Status:  http.StatusNotFound,
@@ -155,12 +212,6 @@ func (controller *staffAuthController) createOrder(w http.ResponseWriter, r *htt
 		writeMappedError(w, r, controller.logger, fmt.Errorf("calculate restaurant business date: %w", err))
 		return
 	}
-	tx, err := controller.db.BeginTx(r.Context(), nil)
-	if err != nil {
-		writeMappedError(w, r, controller.logger, fmt.Errorf("begin order creation: %w", err))
-		return
-	}
-	defer tx.Rollback()
 
 	if _, err := tx.ExecContext(r.Context(), `
 		INSERT INTO restaurant_order_counters (restaurant_id, business_date, next_order_number)
@@ -184,11 +235,13 @@ func (controller *staffAuthController) createOrder(w http.ResponseWriter, r *htt
 	var response createOrderResponse
 	err = tx.QueryRowContext(r.Context(), `
 		INSERT INTO orders (
-			restaurant_id, business_date, order_number, pickup_code_hash, notes, created_by_user_id
+			restaurant_id, business_date, order_number, pickup_code_hash,
+			notes, created_by_user_id, currency_code
 		)
-		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7)
 		RETURNING id::text, created_at
-	`, identity.restaurantID, businessDate, orderNumber, pickupCodeHash[:], body.Notes, identity.userID).Scan(
+	`, identity.restaurantID, businessDate, orderNumber, pickupCodeHash[:],
+		body.Notes, identity.userID, currencyCode).Scan(
 		&response.ID,
 		&response.CreatedAt,
 	)

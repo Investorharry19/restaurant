@@ -7,14 +7,21 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
 import { ApiError, apiRequest } from "../../../lib/api/client";
 import { decodeEmptyObject } from "../../../lib/api/applications";
 import {
+  formatMoney,
+  supportedCurrencyCodes,
+  type WorkspaceMenuItem,
+} from "../../../lib/api/menu";
+import {
   decodeCreatedStaffInvitation,
   decodeWorkspaceAnalytics,
+  decodeWorkspaceMenu,
   decodeWorkspaceNotifications,
   decodeWorkspaceOrders,
   decodeWorkspaceOverview,
@@ -32,9 +39,12 @@ import {
 } from "../../../lib/api/workspace";
 import styles from "./workspace.module.css";
 
+const maxLogoBytes = 512 * 1024;
+
 type WorkspaceSection =
   | "overview"
   | "queue"
+  | "menu"
   | "orders"
   | "tables"
   | "staff"
@@ -49,6 +59,7 @@ const sections: Array<{
 }> = [
   { id: "overview", label: "Overview" },
   { id: "queue", label: "Table waitlist" },
+  { id: "menu", label: "Pickup menu", managerOnly: true },
   { id: "orders", label: "Pickup orders" },
   { id: "tables", label: "Tables" },
   { id: "staff", label: "Staff", managerOnly: true },
@@ -59,12 +70,22 @@ const sections: Array<{
 
 type SectionErrors = Partial<Record<WorkspaceSection, string>>;
 
+type MenuItemMutation = {
+  name: string;
+  description: string;
+  priceCents: number;
+  isAvailable: boolean;
+};
+
 function isWorkspaceSection(value: string): value is WorkspaceSection {
   return sections.some((section) => section.id === value);
 }
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
+    return error.message;
+  }
+  if (error instanceof Error && error.message) {
     return error.message;
   }
   return "We couldn't reach the workspace. Check your connection and try again.";
@@ -109,6 +130,27 @@ function statusLabel(status: string): string {
     .replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
+function fileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        reject(new TypeError("The selected logo could not be read."));
+        return;
+      }
+      const separator = reader.result.indexOf(",");
+      if (separator < 0) {
+        reject(new TypeError("The selected logo could not be read."));
+        return;
+      }
+      resolve(reader.result.slice(separator + 1));
+    };
+    reader.onerror = () =>
+      reject(new Error("The selected logo could not be read."));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function OwnerWorkspace({ slug }: { slug: string }) {
   const router = useRouter();
   const apiRoot: `/api/${string}` = `/api/owner/workspaces/${encodeURIComponent(slug)}`;
@@ -117,6 +159,7 @@ export function OwnerWorkspace({ slug }: { slug: string }) {
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null);
   const [queue, setQueue] = useState<WorkspaceQueueTicket[]>([]);
   const [orders, setOrders] = useState<WorkspaceOrder[]>([]);
+  const [menuItems, setMenuItems] = useState<WorkspaceMenuItem[]>([]);
   const [tables, setTables] = useState<WorkspaceTable[]>([]);
   const [staff, setStaff] = useState<WorkspaceStaff | null>(null);
   const [analytics, setAnalytics] = useState<WorkspaceAnalytics | null>(null);
@@ -139,6 +182,7 @@ export function OwnerWorkspace({ slug }: { slug: string }) {
       ),
     [overview?.role],
   );
+  const isMenuManager = overview !== null && overview.role !== "STAFF";
 
   const handleRequestError = useCallback(
     (error: unknown, section: WorkspaceSection) => {
@@ -190,6 +234,16 @@ export function OwnerWorkspace({ slug }: { slug: string }) {
       setSectionErrors((current) => ({ ...current, orders: undefined }));
     } catch (error: unknown) {
       handleRequestError(error, "orders");
+    }
+  }, [apiRoot, handleRequestError]);
+
+  const loadMenu = useCallback(async () => {
+    try {
+      const result = await apiRequest(`${apiRoot}/menu`, decodeWorkspaceMenu);
+      setMenuItems(result);
+      setSectionErrors((current) => ({ ...current, menu: undefined }));
+    } catch (error: unknown) {
+      handleRequestError(error, "menu");
     }
   }, [apiRoot, handleRequestError]);
 
@@ -291,6 +345,16 @@ export function OwnerWorkspace({ slug }: { slug: string }) {
   }, []);
 
   useEffect(() => {
+    if (activeSection !== "menu" || !isMenuManager) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      void loadMenu();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeSection, isMenuManager, loadMenu]);
+
+  useEffect(() => {
     let active = true;
     const initialLoad = window.setTimeout(() => {
       void Promise.all([
@@ -370,6 +434,49 @@ export function OwnerWorkspace({ slug }: { slug: string }) {
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function createMenuItem(body: MenuItemMutation) {
+    await runAction(async () => {
+      await apiRequest(`${apiRoot}/menu`, decodeEmptyObject, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      await Promise.all([loadMenu(), loadOverview()]);
+    }, "Menu item added.");
+  }
+
+  async function updateMenuItem(
+    item: WorkspaceMenuItem,
+    body: MenuItemMutation,
+  ) {
+    await runAction(async () => {
+      await apiRequest(
+        `${apiRoot}/menu/${encodeURIComponent(item.id)}`,
+        decodeEmptyObject,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      await loadMenu();
+    }, `${item.name} updated.`);
+  }
+
+  async function deleteMenuItem(item: WorkspaceMenuItem) {
+    if (!window.confirm(`Remove ${item.name} from the pickup menu?`)) {
+      return;
+    }
+    await runAction(async () => {
+      await apiRequest(
+        `${apiRoot}/menu/${encodeURIComponent(item.id)}`,
+        decodeEmptyObject,
+        { method: "DELETE" },
+      );
+      await Promise.all([loadMenu(), loadOverview()]);
+    }, `${item.name} removed.`);
   }
 
   async function changeTicketStatus(
@@ -600,7 +707,18 @@ export function OwnerWorkspace({ slug }: { slug: string }) {
             Restaurant queues
           </Link>
           <div className={styles.restaurantIdentity}>
-            <span className={styles.activeDot} aria-hidden="true" />
+            <Image
+              alt={
+                overview?.logoUrl
+                  ? `${overview.name} logo`
+                  : "Osteria Queue logo"
+              }
+              className={styles.restaurantLogo}
+              height={40}
+              src={overview?.logoUrl ?? "/osteria_queue_brand_logo.svg"}
+              unoptimized={Boolean(overview?.logoUrl)}
+              width={40}
+            />
             <div>
               <strong>{overview?.name ?? "Restaurant workspace"}</strong>
               <span>
@@ -771,6 +889,16 @@ export function OwnerWorkspace({ slug }: { slug: string }) {
                     }
                   />
                 )}
+                {activeSection === "menu" && overview.role !== "STAFF" && (
+                  <MenuSection
+                    items={menuItems}
+                    currencyCode={overview.currencyCode}
+                    isSaving={isSaving}
+                    onCreate={(body) => void createMenuItem(body)}
+                    onUpdate={(item, body) => void updateMenuItem(item, body)}
+                    onDelete={(item) => void deleteMenuItem(item)}
+                  />
+                )}
                 {activeSection === "orders" && (
                   <OrdersSection
                     orders={orders}
@@ -839,6 +967,8 @@ function sectionTitle(section: WorkspaceSection): string {
       return "Service overview";
     case "queue":
       return "Table waitlist";
+    case "menu":
+      return "Pickup menu";
     case "orders":
       return "Pickup orders";
     case "tables":
@@ -860,6 +990,8 @@ function sectionDescription(section: WorkspaceSection, name: string): string {
       return `${name}’s active services, guest entry, and next actions.`;
     case "queue":
       return "Call the next guest, mark arrivals, and seat parties at an available table.";
+    case "menu":
+      return "Manage the items and prices guests can order for pickup.";
     case "orders":
       return "Create pickup orders and move each order through its kitchen status.";
     case "tables":
@@ -1256,6 +1388,199 @@ function QueueRow({
   );
 }
 
+function menuMutationFromForm(formData: FormData): MenuItemMutation | null {
+  const rawPrice = String(formData.get("price") ?? "").trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(rawPrice)) {
+    return null;
+  }
+  const priceCents = Math.round(Number(rawPrice) * 100);
+  if (!Number.isSafeInteger(priceCents) || priceCents < 1) {
+    return null;
+  }
+  return {
+    name: String(formData.get("name") ?? "").trim(),
+    description: String(formData.get("description") ?? "").trim(),
+    priceCents,
+    isAvailable: formData.get("isAvailable") === "on",
+  };
+}
+
+function MenuSection({
+  items,
+  currencyCode,
+  isSaving,
+  onCreate,
+  onUpdate,
+  onDelete,
+}: {
+  items: WorkspaceMenuItem[];
+  currencyCode: WorkspaceOverview["currencyCode"];
+  isSaving: boolean;
+  onCreate: (body: MenuItemMutation) => void;
+  onUpdate: (item: WorkspaceMenuItem, body: MenuItemMutation) => void;
+  onDelete: (item: WorkspaceMenuItem) => void;
+}) {
+  const [formError, setFormError] = useState<string | null>(null);
+
+  function createItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = menuMutationFromForm(new FormData(event.currentTarget));
+    if (!body) {
+      setFormError("Enter a price greater than zero with up to two decimals.");
+      return;
+    }
+    setFormError(null);
+    onCreate(body);
+    event.currentTarget.reset();
+  }
+
+  function updateItem(
+    event: FormEvent<HTMLFormElement>,
+    item: WorkspaceMenuItem,
+  ) {
+    event.preventDefault();
+    const body = menuMutationFromForm(new FormData(event.currentTarget));
+    if (!body) {
+      setFormError("Enter a price greater than zero with up to two decimals.");
+      return;
+    }
+    setFormError(null);
+    onUpdate(item, body);
+  }
+
+  return (
+    <div className={styles.managementLayout}>
+      <section className={styles.primaryWorkArea}>
+        <div className={styles.sectionHeader}>
+          <div>
+            <h2>Items for sale</h2>
+            <p>
+              Only available items appear on the guest page. Past orders keep
+              their original item and price.
+            </p>
+          </div>
+        </div>
+        {items.length === 0 ? (
+          <p className={styles.emptyState}>
+            Your menu is empty. Add an item to let guests order pickup online.
+          </p>
+        ) : (
+          <div className={styles.menuAdminList}>
+            {items.map((item) => (
+              <form
+                className={styles.menuAdminRow}
+                key={item.id}
+                onSubmit={(event) => updateItem(event, item)}
+              >
+                <div className={styles.menuAdminInputs}>
+                  <label>
+                    Item name
+                    <input
+                      defaultValue={item.name}
+                      maxLength={120}
+                      name="name"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Price ({currencyCode})
+                    <input
+                      defaultValue={(item.priceCents / 100).toFixed(2)}
+                      inputMode="decimal"
+                      max="1000000"
+                      min="0.01"
+                      name="price"
+                      required
+                      step="0.01"
+                      type="number"
+                    />
+                  </label>
+                  <label className={styles.menuDescriptionField}>
+                    Description
+                    <textarea
+                      defaultValue={item.description ?? ""}
+                      maxLength={500}
+                      name="description"
+                      rows={2}
+                    />
+                  </label>
+                </div>
+                <div className={styles.menuAdminActions}>
+                  <label className={styles.availabilityControl}>
+                    <input
+                      defaultChecked={item.isAvailable}
+                      name="isAvailable"
+                      type="checkbox"
+                    />
+                    <span>{item.isAvailable ? "Available" : "Hidden"}</span>
+                  </label>
+                  <button
+                    className={styles.secondaryButton}
+                    disabled={isSaving}
+                    type="submit"
+                  >
+                    Save item
+                  </button>
+                  <button
+                    className={styles.textButton}
+                    disabled={isSaving}
+                    onClick={() => onDelete(item)}
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </form>
+            ))}
+          </div>
+        )}
+      </section>
+      <aside className={styles.actionPanel}>
+        <h2>Add a menu item</h2>
+        <p>Set the guest-facing name, price, and availability.</p>
+        <form className={styles.form} onSubmit={createItem}>
+          <label>
+            Item name
+            <input maxLength={120} name="name" required />
+          </label>
+          <label>
+            Price ({currencyCode})
+            <input
+              inputMode="decimal"
+              max="1000000"
+              min="0.01"
+              name="price"
+              required
+              step="0.01"
+              type="number"
+            />
+          </label>
+          <label>
+            Description <span>Optional</span>
+            <textarea maxLength={500} name="description" rows={3} />
+          </label>
+          <label className={styles.availabilityControl}>
+            <input defaultChecked name="isAvailable" type="checkbox" />
+            <span>Available to order</span>
+          </label>
+          {formError && (
+            <p className={styles.errorMessage} role="alert">
+              {formError}
+            </p>
+          )}
+          <button
+            className={styles.primaryButton}
+            disabled={isSaving}
+            type="submit"
+          >
+            {isSaving ? "Saving…" : "Add menu item"}
+          </button>
+        </form>
+      </aside>
+    </div>
+  );
+}
+
 function OrdersSection({
   orders,
   isSaving,
@@ -1356,6 +1681,27 @@ function OrderRow({
         <span>
           {formatTime(order.createdAt)} · {statusLabel(order.status)}
         </span>
+        {order.customerName && (
+          <span>
+            {order.customerName}
+            {order.customerPhone ? ` · ${order.customerPhone}` : ""}
+          </span>
+        )}
+        {order.items.length > 0 && (
+          <>
+            <ul className={styles.orderLineItems}>
+              {order.items.map((item, index) => (
+                <li key={`${item.name}-${index}`}>
+                  {item.quantity} × {item.name} ·{" "}
+                  {formatMoney(item.unitPriceCents, order.currencyCode)}
+                </li>
+              ))}
+            </ul>
+            <strong className={styles.orderTotalValue}>
+              Total {formatMoney(order.totalCents, order.currencyCode)}
+            </strong>
+          </>
+        )}
         {order.notes && <p>{order.notes}</p>}
       </div>
       {nextStatus && (
@@ -1748,22 +2094,58 @@ function SettingsSection({
   isSaving: boolean;
   onSave: (action: () => Promise<void>) => Promise<void>;
 }) {
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreviewURL, setLogoPreviewURL] = useState<string | null>(null);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (logoPreviewURL) {
+        URL.revokeObjectURL(logoPreviewURL);
+      }
+    };
+  }, [logoPreviewURL]);
+
   function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     void onSave(async () => {
+      const body: {
+        name: string;
+        description: string;
+        address: string;
+        phone: string;
+        tableQueueEnabled: boolean;
+        pickupQueueEnabled: boolean;
+        currencyCode: string;
+        logoBase64?: string;
+        logoContentType?: string;
+      } = {
+        name: String(formData.get("name") ?? ""),
+        description: String(formData.get("description") ?? ""),
+        address: String(formData.get("address") ?? ""),
+        phone: String(formData.get("phone") ?? ""),
+        tableQueueEnabled: formData.get("tableQueueEnabled") === "on",
+        pickupQueueEnabled: formData.get("pickupQueueEnabled") === "on",
+        currencyCode: String(formData.get("currencyCode") ?? ""),
+      };
+      if (logoFile) {
+        body.logoBase64 = await fileAsBase64(logoFile);
+        body.logoContentType = logoFile.type;
+      }
       await apiRequest(apiRoot, decodeEmptyObject, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: String(formData.get("name") ?? ""),
-          description: String(formData.get("description") ?? ""),
-          address: String(formData.get("address") ?? ""),
-          phone: String(formData.get("phone") ?? ""),
-          tableQueueEnabled: formData.get("tableQueueEnabled") === "on",
-          pickupQueueEnabled: formData.get("pickupQueueEnabled") === "on",
-        }),
+        body: JSON.stringify(body),
       });
+      if (logoFile) {
+        setLogoFile(null);
+        setLogoPreviewURL(null);
+        if (logoInputRef.current) {
+          logoInputRef.current.value = "";
+        }
+      }
     });
   }
 
@@ -1809,6 +2191,89 @@ function SettingsSection({
             type="tel"
           />
         </label>
+        <label>
+          Menu currency
+          <select
+            defaultValue={overview.currencyCode}
+            disabled={!overview.currencyChangeAllowed}
+            name="currencyCode"
+          >
+            {supportedCurrencyCodes.map((currencyCode) => (
+              <option key={currencyCode} value={currencyCode}>
+                {currencyCode}
+              </option>
+            ))}
+          </select>
+          <small>
+            {overview.currencyChangeAllowed
+              ? "Prices are entered and shown in this currency."
+              : "Currency is locked after a menu item or pickup order is created."}
+          </small>
+        </label>
+        <div className={styles.logoSettings}>
+          <label className={styles.logoSettingsLabel} htmlFor="restaurant-logo">
+            Restaurant logo
+          </label>
+          <div className={styles.logoPreviewRow}>
+            {(logoPreviewURL || overview.logoUrl) && (
+              <Image
+                alt={
+                  logoPreviewURL
+                    ? "Selected restaurant logo preview"
+                    : "Current restaurant logo"
+                }
+                className={styles.settingsLogoPreview}
+                height={64}
+                src={logoPreviewURL ?? overview.logoUrl ?? ""}
+                unoptimized
+                width={64}
+              />
+            )}
+            <span>
+              {logoPreviewURL
+                ? "New logo preview"
+                : overview.logoUrl
+                  ? "Current logo"
+                  : "No logo uploaded"}
+            </span>
+          </div>
+          <input
+            id="restaurant-logo"
+            ref={logoInputRef}
+            accept="image/png,image/jpeg"
+            aria-describedby="restaurant-logo-help"
+            name="restaurantLogo"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0] ?? null;
+              if (
+                file &&
+                (file.size > maxLogoBytes ||
+                  (file.type !== "image/png" && file.type !== "image/jpeg"))
+              ) {
+                event.currentTarget.value = "";
+                setLogoFile(null);
+                setLogoPreviewURL(null);
+                setLogoError(
+                  "Choose a PNG or JPEG logo no larger than 512 KB.",
+                );
+                return;
+              }
+              setLogoError(null);
+              setLogoFile(file);
+              setLogoPreviewURL(file ? URL.createObjectURL(file) : null);
+            }}
+            type="file"
+          />
+          <small id="restaurant-logo-help">
+            PNG or JPEG, 512 KB maximum. Square images work best. Saving
+            restaurant settings applies the logo to guest pages too.
+          </small>
+          {logoError && (
+            <p className={styles.logoError} role="alert">
+              {logoError}
+            </p>
+          )}
+        </div>
         <fieldset className={styles.serviceSettings}>
           <legend>Guest queue services</legend>
           <label>
@@ -1831,7 +2296,7 @@ function SettingsSection({
             <span>
               <strong>Pickup orders</strong>
               <small>
-                Allow guests to follow a pickup order using its code.
+                Let guests order available menu items and follow their pickup.
               </small>
             </span>
           </label>

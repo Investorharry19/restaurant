@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, apiRequest } from "../../../lib/api/client";
+import { formatMoney } from "../../../lib/api/menu";
 import {
   decodeTicketStatus,
   type TicketStatus,
@@ -536,6 +537,7 @@ export function TicketStatusPage({ token }: { token: string }) {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const ticket = loadedTicket?.token === token ? loadedTicket.ticket : null;
   const ticketStatus = ticket?.status;
+  const receiptCurrencyCode = ticket?.currencyCode;
   const isLoading = requestState.token !== token || requestState.isLoading;
   const errorMessage =
     requestState.token === token ? requestState.errorMessage : null;
@@ -664,6 +666,33 @@ export function TicketStatusPage({ token }: { token: string }) {
                 <p className={styles.positionMessage}>
                   {ticket.positionMessage}
                 </p>
+              )}
+
+              {ticket.orderItems.length > 0 && receiptCurrencyCode && (
+                <section aria-label="Order receipt" className={styles.receipt}>
+                  <h2>Your order</h2>
+                  <ul>
+                    {ticket.orderItems.map((item, index) => (
+                      <li key={`${item.name}-${index}`}>
+                        <span>
+                          {item.quantity} × {item.name}
+                        </span>
+                        <strong>
+                          {formatMoney(
+                            item.unitPriceCents * item.quantity,
+                            receiptCurrencyCode,
+                          )}
+                        </strong>
+                      </li>
+                    ))}
+                  </ul>
+                  <p>
+                    <span>Total</span>
+                    <strong>
+                      {formatMoney(ticket.totalCents, receiptCurrencyCode)}
+                    </strong>
+                  </p>
+                </section>
               )}
 
               <TicketPushControls token={token} status={ticket.status} />

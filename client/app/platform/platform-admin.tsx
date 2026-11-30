@@ -94,8 +94,18 @@ export function PlatformAdminLogin() {
     <main className={styles.page}>
       <div className={styles.shell}>
         <header className={styles.header}>
-          <Link className={styles.wordmark} href="/">
-            Restaurant queues
+          <Link
+            aria-label="Osteria Queue home"
+            className={styles.wordmark}
+            href="/"
+          >
+            <Image
+              src="/osteria_queue_brand_logo.svg"
+              alt=""
+              width={40}
+              height={40}
+            />
+            <span>Osteria Queue</span>
           </Link>
         </header>
 
@@ -321,8 +331,18 @@ export function PlatformApplications() {
     <main className={styles.page}>
       <div className={styles.shell}>
         <header className={styles.header}>
-          <Link className={styles.wordmark} href="/">
-            Restaurant queues
+          <Link
+            aria-label="Osteria Queue home"
+            className={styles.wordmark}
+            href="/"
+          >
+            <Image
+              src="/osteria_queue_brand_logo.svg"
+              alt=""
+              width={40}
+              height={40}
+            />
+            <span>Osteria Queue</span>
           </Link>
           <div className={styles.account}>
             {admin && (

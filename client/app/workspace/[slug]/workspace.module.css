@@ -5,9 +5,104 @@
   caret-color: var(--primary);
 }
 
+.settingsForm select:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 .page ::selection {
   background: rgba(255, 56, 92, 0.2);
   color: var(--foreground);
+}
+
+.menuAdminList {
+  display: grid;
+  margin-top: 12px;
+}
+
+.menuAdminRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+  padding: 18px 0;
+  border-top: 1px solid var(--hairline-soft);
+}
+
+.menuAdminInputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, 150px);
+  gap: 12px;
+}
+
+.menuAdminInputs label {
+  display: grid;
+  gap: 6px;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.menuAdminInputs input,
+.menuAdminInputs textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.menuAdminInputs textarea {
+  min-height: 58px;
+  resize: vertical;
+}
+
+.menuDescriptionField {
+  grid-column: 1 / -1;
+}
+
+.menuAdminActions {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.form .availabilityControl,
+.availabilityControl {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  color: var(--body);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.form .availabilityControl input,
+.availabilityControl input {
+  width: 17px;
+  min-height: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.menuAdminActions .secondaryButton {
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.menuAdminActions .textButton {
+  min-height: 32px;
+  font-size: 12px;
 }
 
 .shell {
@@ -56,8 +151,8 @@
 
 .restaurantIdentity {
   display: grid;
-  grid-template-columns: 9px minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
   gap: 11px;
   margin: 34px 0 25px;
   padding: 16px 0 18px;
@@ -65,12 +160,13 @@
   border-bottom: 1px solid var(--hairline);
 }
 
-.activeDot {
-  width: 8px;
-  height: 8px;
-  margin-top: 5px;
-  border-radius: 50%;
-  background: var(--primary);
+.restaurantLogo {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  object-fit: contain;
 }
 
 .restaurantIdentity div {
@@ -365,7 +461,9 @@
 .boardHeader,
 .boardRow {
   display: grid;
-  grid-template-columns: minmax(160px, 1.25fr) minmax(72px, 0.48fr) minmax(70px, 0.55fr) minmax(80px, 0.6fr) minmax(190px, 1.3fr);
+  grid-template-columns:
+    minmax(160px, 1.25fr) minmax(72px, 0.48fr) minmax(70px, 0.55fr)
+    minmax(80px, 0.6fr) minmax(190px, 1.3fr);
   align-items: center;
   gap: 12px;
   padding: 14px 10px;
@@ -710,6 +808,7 @@
 .form select,
 .form textarea,
 .settingsForm input,
+.settingsForm select,
 .settingsForm textarea {
   width: 100%;
   min-height: 44px;
@@ -782,6 +881,24 @@
   color: var(--body);
   font-size: 13px;
   line-height: 1.45;
+}
+
+.orderLineItems {
+  display: grid;
+  gap: 3px;
+  margin: 4px 0 0;
+  padding: 0;
+  color: var(--body);
+  font-size: 12px;
+  line-height: 1.4;
+  list-style: none;
+}
+
+.orderTotalValue {
+  margin-top: 3px;
+  color: var(--foreground);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .orderRow > button {
@@ -937,6 +1054,60 @@
 
 .settingsForm {
   max-width: 760px;
+}
+
+.logoSettings {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+}
+
+.logoSettingsLabel {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.logoPreviewRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settingsLogoPreview {
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--background);
+  object-fit: contain;
+}
+
+.logoSettings input[type="file"] {
+  width: 100%;
+  min-height: 48px;
+  padding: 9px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--body);
+  font: inherit;
+  font-size: 13px;
+}
+
+.logoSettings small {
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.logoError {
+  margin: 0;
+  color: #7d2235;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .serviceSettings {
@@ -1108,7 +1279,10 @@
 
   .boardHeader,
   .boardRow {
-    grid-template-columns: minmax(130px, 1.2fr) 65px 68px 72px minmax(170px, 1.3fr);
+    grid-template-columns: minmax(130px, 1.2fr) 65px 68px 72px minmax(
+        170px,
+        1.3fr
+      );
     gap: 8px;
   }
 }
@@ -1289,6 +1463,21 @@
 
   .sectionError {
     align-items: start;
+  }
+
+  .menuAdminRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .menuAdminActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .menuAdminInputs {
+    grid-template-columns: minmax(0, 1fr) minmax(100px, 130px);
   }
 }
 

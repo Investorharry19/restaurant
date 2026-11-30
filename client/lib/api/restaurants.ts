@@ -1,3 +1,10 @@
+import {
+  decodePublicMenuItems,
+  isCurrencyCode,
+  type CurrencyCode,
+  type MenuItem,
+} from "./menu";
+
 export type PublicQueueType = "TABLE" | "PICKUP";
 
 export type PublicRestaurant = {
@@ -6,6 +13,8 @@ export type PublicRestaurant = {
   logoUrl: string | null;
   isActive: boolean;
   enabledQueueTypes: PublicQueueType[];
+  currencyCode: CurrencyCode;
+  menuItems: MenuItem[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -22,15 +31,16 @@ export function decodePublicRestaurant(data: unknown): PublicRestaurant {
     typeof data.name !== "string" ||
     data.name.trim() === "" ||
     (typeof data.description !== "string" && data.description !== null) ||
-    (typeof data.logoUrl !== "string" &&
-      data.logoUrl !== null) ||
+    (typeof data.logoUrl !== "string" && data.logoUrl !== null) ||
     (typeof data.logoUrl === "string" &&
-      !/^\/api\/public\/restaurants\/[a-z0-9]+(?:-[a-z0-9]+)*\/logo$/.test(
+      !/^\/api\/public\/restaurants\/[a-z0-9]+(?:-[a-z0-9]+)*\/logo(?:\?v=\d+)?$/.test(
         data.logoUrl,
       )) ||
     typeof data.isActive !== "boolean" ||
+    !isCurrencyCode(data.currencyCode) ||
     !Array.isArray(data.enabledQueueTypes) ||
-    !data.enabledQueueTypes.every(isPublicQueueType)
+    !data.enabledQueueTypes.every(isPublicQueueType) ||
+    !Array.isArray(data.menuItems)
   ) {
     throw new TypeError("The restaurant response is invalid.");
   }
@@ -41,5 +51,7 @@ export function decodePublicRestaurant(data: unknown): PublicRestaurant {
     logoUrl: data.logoUrl,
     isActive: data.isActive,
     enabledQueueTypes: data.enabledQueueTypes,
+    currencyCode: data.currencyCode,
+    menuItems: decodePublicMenuItems(data.menuItems),
   };
 }

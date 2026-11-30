@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" role="img" aria-label="Osteria Queue logo">
+  <!-- Background tile matching Crisp Editorial 8px-proportional radius -->
+  <rect x="8" y="8" width="104" height="104" rx="22" fill="#780026"/>
+
+  <!-- Subtle inner ticket/QR corner brackets -->
+  <path d="M28 40V32C28 29.7909 29.7909 28 32 28H40" stroke="#FFADB6" stroke-width="4" stroke-linecap="round"/>
+  <path d="M28 80V88C28 90.2091 29.7909 92 32 92H40" stroke="#FFADB6" stroke-width="4" stroke-linecap="round"/>
+  <path d="M92 80V88C92 90.2091 90.2091 92 88 92H80" stroke="#FFADB6" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Hospitality dining cloche / service bell dome + base -->
+  <path d="M36 72C36 58.7452 46.7452 48 60 48C73.2548 48 84 58.7452 84 72H36Z" fill="#FFFFFF"/>
+  <rect x="31" y="75" width="58" height="6" rx="3" fill="#FFFFFF"/>
+  <circle cx="60" cy="43" r="4" fill="#FFFFFF"/>
+
+  <!-- Queue progress / ticket lines inside cloche -->
+  <rect x="48" y="60" width="24" height="4" rx="2" fill="#780026"/>
+
+  <!-- Live notification badge (Deep Teal) at top-right -->
+  <circle cx="92" cy="28" r="14" fill="#FFF8F7"/>
+  <circle cx="92" cy="28" r="9.5" fill="#006A63"/>
+</svg>

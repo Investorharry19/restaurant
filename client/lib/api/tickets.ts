@@ -1,3 +1,10 @@
+import {
+  decodeMenuOrderItems,
+  isCurrencyCode,
+  type CurrencyCode,
+  type MenuOrderItem,
+} from "./menu";
+
 export type QueueType = "TABLE" | "PICKUP";
 
 export type TicketStatus =
@@ -29,6 +36,9 @@ export type TicketStatusView = {
   queuePosition: number | null;
   positionMessage: string;
   nextStep: string;
+  orderItems: MenuOrderItem[];
+  totalCents: number;
+  currencyCode: CurrencyCode | null;
   createdAt: string;
   updatedAt: string;
   expiresAt: string;
@@ -118,6 +128,11 @@ export function decodeTicketStatus(data: unknown): TicketStatusView {
     !isNullablePositiveSafeInteger(data.queuePosition) ||
     typeof data.positionMessage !== "string" ||
     typeof data.nextStep !== "string" ||
+    !Array.isArray(data.orderItems) ||
+    typeof data.totalCents !== "number" ||
+    !Number.isSafeInteger(data.totalCents) ||
+    Number(data.totalCents) < 0 ||
+    (data.currencyCode !== null && !isCurrencyCode(data.currencyCode)) ||
     !isDateString(data.createdAt) ||
     !isDateString(data.updatedAt) ||
     !isDateString(data.expiresAt) ||
@@ -139,6 +154,9 @@ export function decodeTicketStatus(data: unknown): TicketStatusView {
     queuePosition: data.queuePosition,
     positionMessage: data.positionMessage,
     nextStep: data.nextStep,
+    orderItems: decodeMenuOrderItems(data.orderItems),
+    totalCents: data.totalCents,
+    currencyCode: data.currencyCode,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
     expiresAt: data.expiresAt,

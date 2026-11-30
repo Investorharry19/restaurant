@@ -2,10 +2,61 @@ import { describe, expect, it } from "vitest";
 import {
   decodeWorkspaceAnalytics,
   decodeWorkspaceNotifications,
+  decodeWorkspaceOverview,
   decodeWorkspaceOrders,
 } from "./workspace";
 
 describe("workspace API decoders", () => {
+  it("decodes the restaurant logo URL, including restaurants using the fallback logo", () => {
+    const overview = {
+      id: "restaurant-1",
+      name: "Sample Restaurant",
+      slug: "sample-restaurant",
+      description: null,
+      address: null,
+      phone: null,
+      logoUrl: "/api/public/restaurants/sample-restaurant/logo",
+      currencyCode: "USD",
+      currencyChangeAllowed: true,
+      timezone: "UTC",
+      role: "OWNER",
+      guestUrl: "https://example.test/r/sample-restaurant",
+      tableQueueEnabled: true,
+      pickupQueueEnabled: false,
+      waitingTables: 2,
+      arrivedTables: 0,
+      openOrders: 1,
+      availableTables: 3,
+      activeStaff: 2,
+    };
+
+    expect(decodeWorkspaceOverview(overview)).toEqual(overview);
+    expect(
+      decodeWorkspaceOverview({
+        ...overview,
+        logoUrl:
+          "/api/public/restaurants/sample-restaurant/logo?v=1764520000000000000",
+      }).logoUrl,
+    ).toBe(
+      "/api/public/restaurants/sample-restaurant/logo?v=1764520000000000000",
+    );
+    expect(
+      decodeWorkspaceOverview({ ...overview, logoUrl: null }).logoUrl,
+    ).toBeNull();
+    expect(() =>
+      decodeWorkspaceOverview({
+        ...overview,
+        logoUrl: "https://example.test/logo.png",
+      }),
+    ).toThrow("The restaurant workspace response is invalid.");
+    expect(() =>
+      decodeWorkspaceOverview({
+        ...overview,
+        logoUrl: "/api/public/restaurants/sample-restaurant/logo?v=latest",
+      }),
+    ).toThrow("The restaurant workspace response is invalid.");
+  });
+
   it("decodes order and notification statuses without accepting unknown values", () => {
     expect(
       decodeWorkspaceOrders([
@@ -14,6 +65,17 @@ describe("workspace API decoders", () => {
           orderNumber: 14,
           status: "PREPARING",
           notes: null,
+          customerName: "Alex",
+          customerPhone: null,
+          currencyCode: "USD",
+          totalCents: 1450,
+          items: [
+            {
+              name: "Margherita pizza",
+              quantity: 1,
+              unitPriceCents: 1450,
+            },
+          ],
           createdAt: "2026-01-01T12:00:00Z",
         },
       ]),
@@ -26,6 +88,11 @@ describe("workspace API decoders", () => {
           orderNumber: 14,
           status: "UNKNOWN",
           notes: null,
+          customerName: null,
+          customerPhone: null,
+          currencyCode: "USD",
+          totalCents: 0,
+          items: [],
           createdAt: "2026-01-01T12:00:00Z",
         },
       ]),

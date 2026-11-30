@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -54,17 +55,26 @@ type createCustomerTicketResponse struct {
 }
 
 type publicTicketStatus struct {
-	RestaurantName  string    `json:"restaurantName"`
-	TicketNumber    int64     `json:"ticketNumber"`
-	Type            string    `json:"type"`
-	Status          string    `json:"status"`
-	PartySize       *int      `json:"partySize"`
-	QueuePosition   *int64    `json:"queuePosition"`
-	PositionMessage string    `json:"positionMessage"`
-	NextStep        string    `json:"nextStep"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
-	ExpiresAt       time.Time `json:"expiresAt"`
+	RestaurantName  string            `json:"restaurantName"`
+	TicketNumber    int64             `json:"ticketNumber"`
+	Type            string            `json:"type"`
+	Status          string            `json:"status"`
+	PartySize       *int              `json:"partySize"`
+	QueuePosition   *int64            `json:"queuePosition"`
+	PositionMessage string            `json:"positionMessage"`
+	NextStep        string            `json:"nextStep"`
+	OrderItems      []ticketOrderItem `json:"orderItems"`
+	TotalCents      int64             `json:"totalCents"`
+	CurrencyCode    *string           `json:"currencyCode"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	UpdatedAt       time.Time         `json:"updatedAt"`
+	ExpiresAt       time.Time         `json:"expiresAt"`
+}
+
+type ticketOrderItem struct {
+	Name           string `json:"name"`
+	Quantity       int    `json:"quantity"`
+	UnitPriceCents int64  `json:"unitPriceCents"`
 }
 
 func newPublicTicketController(
@@ -86,6 +96,10 @@ func registerCustomerTicketRoutes(mux *http.ServeMux, controller *publicTicketCo
 	mux.HandleFunc(
 		"POST /api/public/restaurants/{slug}/queue-tickets",
 		controller.createTicket,
+	)
+	mux.HandleFunc(
+		"POST /api/public/restaurants/{slug}/orders",
+		controller.createPickupOrder,
 	)
 	mux.HandleFunc("GET /api/public/push/vapid-key", controller.getPushVAPIDKey)
 	mux.HandleFunc("GET /api/public/tickets/{publicToken}", controller.getTicket)
@@ -664,6 +678,9 @@ func (controller *publicTicketController) getTicket(w http.ResponseWriter, r *ht
 	var ticket publicTicketStatus
 	var partySize sql.NullInt64
 	var queuePosition sql.NullInt64
+	var currencyCode sql.NullString
+	var encodedOrderItems []byte
+	ticket.OrderItems = make([]ticketOrderItem, 0)
 	err := controller.db.QueryRowContext(r.Context(), `
 		SELECT r.name, t.ticket_number, t.type,
 		       CASE
@@ -685,7 +702,20 @@ func (controller *publicTicketController) getTicket(w http.ResponseWriter, r *ht
 		         )
 		         ELSE NULL
 		       END,
-		       t.created_at, t.updated_at, t.expires_at
+		       t.created_at, t.updated_at, t.expires_at,
+		       (SELECT o.currency_code FROM orders o WHERE o.id = t.order_id),
+		       COALESCE((
+		           SELECT json_agg(json_build_object(
+		               'name', i.item_name,
+		               'quantity', i.quantity,
+		               'unitPriceCents', i.unit_price_cents
+		           ) ORDER BY i.id)
+		           FROM order_items i WHERE i.order_id = t.order_id
+		       ), '[]'::json)::text,
+		       COALESCE((
+		           SELECT sum(i.quantity * i.unit_price_cents)
+		           FROM order_items i WHERE i.order_id = t.order_id
+		       ), 0)
 		FROM queue_tickets t
 		JOIN restaurants r ON r.id = t.restaurant_id
 		WHERE t.public_token_hash = $1
@@ -699,6 +729,9 @@ func (controller *publicTicketController) getTicket(w http.ResponseWriter, r *ht
 		&ticket.CreatedAt,
 		&ticket.UpdatedAt,
 		&ticket.ExpiresAt,
+		&currencyCode,
+		&encodedOrderItems,
+		&ticket.TotalCents,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeMappedError(w, r, controller.logger, ticketNotFound())
@@ -714,6 +747,13 @@ func (controller *publicTicketController) getTicket(w http.ResponseWriter, r *ht
 	}
 	if queuePosition.Valid {
 		ticket.QueuePosition = &queuePosition.Int64
+	}
+	if currencyCode.Valid {
+		ticket.CurrencyCode = &currencyCode.String
+	}
+	if err := json.Unmarshal(encodedOrderItems, &ticket.OrderItems); err != nil {
+		writeMappedError(w, r, controller.logger, fmt.Errorf("decode customer pickup order items: %w", err))
+		return
 	}
 	ticket.PositionMessage = ticketPositionMessage(ticket.Type, ticket.Status)
 	ticket.NextStep = ticketNextStep(ticket.Type, ticket.Status)

@@ -24,6 +24,7 @@ COPY --from=build /out/migrate /app/migrate
 COPY --from=build /out/bootstrap /app/bootstrap
 COPY --from=build /out/bootstrap-platform-admin /app/bootstrap-platform-admin
 COPY --from=build /src/migrations /app/migrations
+COPY --from=build /src/openapi.yaml /app/openapi.yaml
 
 ENV HTTP_ADDR=0.0.0.0:8080
 ENV MIGRATIONS_DIR=/app/migrations

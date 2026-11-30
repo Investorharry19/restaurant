@@ -149,6 +149,55 @@
   line-height: 1.5;
 }
 
+.receipt {
+  padding: 18px 0;
+  border-top: 1px solid var(--hairline-soft);
+}
+
+.receipt h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.receipt ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receipt li,
+.receipt > p {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.receipt li strong {
+  flex: 0 0 auto;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.receipt > p {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline-soft);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.receipt > p strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
 .pushPreference {
   display: grid;
   justify-items: start;

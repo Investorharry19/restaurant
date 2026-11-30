@@ -1,110 +1,153 @@
+import Image from "next/image";
 import Link from "next/link";
+import type { Metadata } from "next";
+import { DM_Sans, Instrument_Serif } from "next/font/google";
+import { QueuePreview } from "./queue-preview";
 import styles from "./homepage.module.css";
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  variable: "--font-dm-sans",
+});
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-instrument-serif",
+});
+
+export const metadata: Metadata = {
+  title: "Osteria Queue — Waitlist and pickup, made simple",
+  description:
+    "Scan a restaurant's QR code to join a table waitlist or follow a pickup order. Keep your ticket close and your next step clear.",
+};
 
 const queuePaths = [
   {
     title: "Table waitlist",
     description:
-      "Join a table waitlist and check your ticket status and queue progress while you wait.",
-    mapDescription: "Join the table queue.",
+      "Join the line from the restaurant's guest page, then check your place and ticket status while you wait.",
   },
   {
     title: "Pickup order",
-    description: "Follow a pickup ticket and check when your order is ready.",
-    mapDescription: "Check when it is ready.",
+    description:
+      "Follow a private pickup ticket and see when your order is ready to collect.",
   },
 ];
 
 const journeySteps = [
   {
-    title: "Scan",
-    description: "Open the restaurant’s guest page from its QR code.",
-  },
-  {
-    title: "Choose",
-    description: "Select table wait or pickup from the options shown.",
-  },
-  {
-    title: "Check",
+    title: "Scan at the entrance",
     description:
-      "Use your ticket to check its status and, for table waits, queue progress.",
+      "Open the restaurant's guest page from its QR code and choose the service you need.",
+  },
+  {
+    title: "Step away, stay informed",
+    description:
+      "Keep your private ticket handy to check queue progress or pickup status.",
+  },
+  {
+    title: "Know when it's your turn",
+    description:
+      "Follow the live status and return when the restaurant is ready for you.",
   },
 ];
 
 export default function Home() {
   return (
-    <div className={styles.page} id="top">
+    <div
+      className={`${styles.page} ${dmSans.variable} ${instrumentSerif.variable}`}
+      id="top"
+    >
       <a className={styles.skipLink} href="#main-content">
         Skip to content
       </a>
 
-      <div className={styles.shell}>
-        <header className={styles.header}>
-          <a className={styles.wordmark} href="#top">
-            Restaurant queues
+      <header className={`${styles.header} ${styles.shell}`}>
+        <Link className={styles.brand} href="/" aria-label="Osteria Queue home">
+          <Image
+            src="/osteria_queue_brand_logo.svg"
+            alt=""
+            width={44}
+            height={44}
+            priority
+          />
+          <span>Osteria Queue</span>
+        </Link>
+        <nav aria-label="Main navigation">
+          <a className={styles.navLink} href="#how-it-works">
+            How it works
           </a>
-          <nav aria-label="Main navigation">
-            <a className={styles.navLink} href="#how-it-works">
-              How it works
-              <ArrowIcon />
-            </a>
-            <Link className={styles.navLink} href="/account">
-              For restaurants
-            </Link>
-          </nav>
-        </header>
-      </div>
+          <a className={styles.navLink} href="#guest-options">
+            For guests
+          </a>
+          <Link className={styles.navAction} href="/account">
+            For restaurants
+          </Link>
+        </nav>
+      </header>
 
       <main id="main-content">
-        <div className={styles.shell}>
-          <section aria-labelledby="hero-title" className={styles.hero}>
-            <div className={styles.heroCopy}>
-              <h1 id="hero-title">
-                Your place in line,
-                <span> on your phone.</span>
-              </h1>
-              <p className={styles.heroDescription}>
-                Scan a restaurant’s QR code to join a table waitlist or follow a
-                pickup order. Check your ticket’s status as you wait.
-              </p>
-              <div className={styles.heroActions}>
-                <a className={styles.primaryLink} href="#how-it-works">
-                  See how it works
-                  <ArrowIcon />
-                </a>
-                <span className={styles.accountNote}>
-                  No full account needed
+        <section
+          aria-labelledby="hero-title"
+          className={`${styles.hero} ${styles.shell}`}
+        >
+          <div className={styles.heroCopy}>
+            <h1 id="hero-title">
+              Every guest
+              <span> accounted for.</span>
+            </h1>
+            <p className={styles.heroDescription}>
+              Scan a restaurant&apos;s QR code to join a table waitlist or
+              follow a pickup order. Keep your ticket close and know what
+              happens next.
+            </p>
+            <div className={styles.heroActions}>
+              <a className={styles.primaryLink} href="#how-it-works">
+                See how it works
+                <ArrowIcon />
+              </a>
+              <Link className={styles.secondaryLink} href="/account">
+                For restaurant teams
+              </Link>
+            </div>
+            <ul className={styles.proofList} aria-label="Guest benefits">
+              <li>No app install</li>
+              <li>Live ticket updates</li>
+              <li>One scan to start</li>
+            </ul>
+          </div>
+
+          <QueuePreview />
+        </section>
+
+        <section
+          aria-labelledby="paths-title"
+          className={`${styles.pathsSection} ${styles.shell}`}
+          id="guest-options"
+        >
+          <div className={styles.sectionIntro}>
+            <h2 id="paths-title">One entry. Two ways to wait.</h2>
+            <p>
+              Each restaurant&apos;s guest page shows the options available
+              there, with your ticket ready to check on your phone.
+            </p>
+          </div>
+          <div className={styles.pathList}>
+            {queuePaths.map((path, index) => (
+              <article className={styles.pathItem} key={path.title}>
+                <span className={styles.pathIndex} aria-hidden="true">
+                  {index === 0 ? "A" : "B"}
                 </span>
-              </div>
-            </div>
-
-            <RouteDiagram />
-          </section>
-
-          <section
-            aria-labelledby="paths-title"
-            className={styles.pathsSection}
-          >
-            <div className={styles.sectionIntro}>
-              <h2 id="paths-title">One entry point. Two ways to wait.</h2>
-              <p>
-                Each restaurant’s guest page shows the queue options available
-                there.
-              </p>
-            </div>
-            <div className={styles.pathList}>
-              {queuePaths.map((path) => (
-                <article className={styles.pathItem} key={path.title}>
-                  <span className={styles.pathNode} aria-hidden="true" />
-                  <div>
-                    <h3>{path.title}</h3>
-                    <p>{path.description}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        </div>
+                <div>
+                  <h3>{path.title}</h3>
+                  <p>{path.description}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
 
         <section
           aria-labelledby="how-title"
@@ -113,15 +156,18 @@ export default function Home() {
         >
           <div className={styles.shell}>
             <div className={styles.howIntro}>
-              <h2 id="how-title">Scan. Choose. Check.</h2>
+              <h2 id="how-title">From the door to your next step.</h2>
               <p>
-                Start from the restaurant’s QR entry, then keep your ticket
-                handy on your phone.
+                No extra account to create. Just a clear path from scan to
+                service.
               </p>
             </div>
             <ol className={styles.steps}>
-              {journeySteps.map((step) => (
+              {journeySteps.map((step, index) => (
                 <li className={styles.step} key={step.title}>
+                  <span className={styles.stepIndex} aria-hidden="true">
+                    {["One", "Two", "Three"][index]}
+                  </span>
                   <h3>{step.title}</h3>
                   <p>{step.description}</p>
                 </li>
@@ -129,86 +175,41 @@ export default function Home() {
             </ol>
           </div>
         </section>
+
+        <section className={styles.restaurantCta}>
+          <div className={`${styles.restaurantCtaInner} ${styles.shell}`}>
+            <div>
+              <h2>Make the next arrival easier.</h2>
+              <p>
+                Give guests a simple way to wait, and give your team a live view
+                of the handoff.
+              </p>
+            </div>
+            <Link className={styles.ctaLink} href="/account">
+              Explore Osteria Queue
+              <ArrowIcon />
+            </Link>
+          </div>
+        </section>
       </main>
 
-      <div className={styles.shell}>
-        <footer className={styles.footer}>
-          <p>Queue options and availability vary by restaurant.</p>
-          <a href="#top">
-            Back to top
-            <ArrowIcon />
-          </a>
-        </footer>
-      </div>
+      <footer className={`${styles.footer} ${styles.shell}`}>
+        <Link className={styles.footerBrand} href="/">
+          <Image
+            src="/osteria_queue_brand_logo.svg"
+            alt=""
+            width={32}
+            height={32}
+          />
+          <span>Osteria Queue</span>
+        </Link>
+        <p>Queue options and availability vary by restaurant.</p>
+        <a href="#top">
+          Back to top
+          <ArrowIcon />
+        </a>
+      </footer>
     </div>
-  );
-}
-
-function RouteDiagram() {
-  return (
-    <figure aria-labelledby="route-caption" className={styles.routeFigure}>
-      <figcaption className={styles.visuallyHidden} id="route-caption">
-        Scan a restaurant QR code, choose a table waitlist or pickup order, and
-        check your ticket on your phone.
-      </figcaption>
-      <div className={styles.routeMap}>
-        <svg
-          aria-hidden="true"
-          className={styles.connectors}
-          preserveAspectRatio="none"
-          viewBox="0 0 640 392"
-        >
-          <path className={styles.connector} d="M320 52 V78" pathLength={1} />
-          <path
-            className={styles.connector}
-            d="M320 78 C320 118 160 112 160 152"
-            pathLength={1}
-          />
-          <path
-            className={styles.connector}
-            d="M320 78 C320 118 480 112 480 152"
-            pathLength={1}
-          />
-          <path
-            className={styles.connector}
-            d="M160 246 C160 286 320 278 320 318"
-            pathLength={1}
-          />
-          <path
-            className={styles.connector}
-            d="M480 246 C480 286 320 278 320 318"
-            pathLength={1}
-          />
-        </svg>
-
-        <div className={styles.entryNode}>
-          <QrIcon />
-          <span>
-            <span className={styles.nodeLabel}>START HERE</span>
-            <strong>Restaurant QR</strong>
-          </span>
-        </div>
-
-        <ol className={styles.branchList}>
-          {queuePaths.map((path) => (
-            <li className={styles.branch} key={path.title}>
-              <span className={styles.branchDot} aria-hidden="true" />
-              <strong>{path.title}</strong>
-              <span>{path.mapDescription}</span>
-            </li>
-          ))}
-        </ol>
-
-        <div className={styles.ticketNode}>
-          <TicketIcon />
-          <span>
-            <span className={styles.nodeLabel}>YOUR NEXT STEP</span>
-            <strong>Check your ticket</strong>
-          </span>
-          <span className={styles.phoneLabel}>ON YOUR PHONE</span>
-        </div>
-      </div>
-    </figure>
   );
 }
 
@@ -221,34 +222,6 @@ function ArrowIcon() {
       viewBox="0 0 20 20"
     >
       <path d="M3.5 10h12m-5-5 5 5-5 5" />
-    </svg>
-  );
-}
-
-function QrIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className={styles.queueIcon}
-      fill="none"
-      viewBox="0 0 32 32"
-    >
-      <path d="M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7" />
-      <path d="M11 11h3v3h-3zM18 11h3v3h-3zM11 18h3v3h-3zM18 19h3m-3 4h3m3-5v5" />
-    </svg>
-  );
-}
-
-function TicketIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className={styles.queueIcon}
-      fill="none"
-      viewBox="0 0 32 32"
-    >
-      <path d="M6 9h20v5a3 3 0 0 0 0 6v5H6v-5a3 3 0 0 0 0-6V9Z" />
-      <path d="M16 12v2m0 4v2" />
     </svg>
   );
 }

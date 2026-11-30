@@ -75,6 +75,8 @@ func TestPublicRestaurantEndpointReturnsSafeRestaurantData(t *testing.T) {
 		`"description":"A neighborhood restaurant."`,
 		`"isActive":true`,
 		`"enabledQueueTypes":["TABLE"]`,
+		`"currencyCode":"USD"`,
+		`"menuItems":[]`,
 	} {
 		if !strings.Contains(recorder.Body.String(), expected) {
 			t.Errorf("body = %q, want it to contain %s", recorder.Body.String(), expected)

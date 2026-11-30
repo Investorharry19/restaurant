@@ -70,3 +70,32 @@ func TestUnknownAPIRoutesUseTheStandardErrorEnvelope(t *testing.T) {
 		t.Fatalf("body = %q, want standard API error envelope", recorder.Body.String())
 	}
 }
+
+func TestOpenAPIDocumentationRoutes(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := NewHandler(nil, logger, nil, false)
+
+	docsRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(docsRecorder, httptest.NewRequest(http.MethodGet, "/docs/", nil))
+	if docsRecorder.Code != http.StatusOK {
+		t.Fatalf("docs status = %d, want %d", docsRecorder.Code, http.StatusOK)
+	}
+	if !strings.Contains(docsRecorder.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("docs content type = %q, want text/html", docsRecorder.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(docsRecorder.Body.String(), "SwaggerUIBundle") {
+		t.Fatalf("docs body does not contain Swagger UI")
+	}
+
+	specRecorder := httptest.NewRecorder()
+	handler.ServeHTTP(specRecorder, httptest.NewRequest(http.MethodGet, "/openapi.yaml", nil))
+	if specRecorder.Code != http.StatusOK {
+		t.Fatalf("OpenAPI spec status = %d, want %d; body = %q", specRecorder.Code, http.StatusOK, specRecorder.Body.String())
+	}
+	if !strings.Contains(specRecorder.Header().Get("Content-Type"), "application/yaml") {
+		t.Fatalf("OpenAPI spec content type = %q, want application/yaml", specRecorder.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(specRecorder.Body.String(), "openapi:") {
+		t.Fatalf("OpenAPI spec body is invalid")
+	}
+}

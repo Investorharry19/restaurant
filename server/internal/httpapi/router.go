@@ -146,6 +146,7 @@ func NewHandlerWithPushAndReadiness(
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthHandler(logger))
 	mux.HandleFunc("GET /readyz", readinessHandler(logger, readiness))
+	registerOpenAPIRoutes(mux, logger)
 	authController := newStaffAuthController(
 		db,
 		logger,

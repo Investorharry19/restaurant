@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -14,7 +15,8 @@ type AccountMode = "register" | "sign-in";
 
 function getOwnerReturnPath(): string {
   const requestedPath = new URLSearchParams(window.location.search).get("next");
-  return requestedPath && /^\/workspace\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(requestedPath)
+  return requestedPath &&
+    /^\/workspace\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(requestedPath)
     ? requestedPath
     : "/onboarding";
 }
@@ -174,8 +176,18 @@ export function OwnerAccount() {
       </a>
       <div className={styles.shell}>
         <header className={styles.header}>
-          <Link className={styles.wordmark} href="/">
-            Restaurant queues
+          <Link
+            aria-label="Osteria Queue home"
+            className={styles.wordmark}
+            href="/"
+          >
+            <Image
+              src="/osteria_queue_brand_logo.svg"
+              alt=""
+              width={40}
+              height={40}
+            />
+            <span>Osteria Queue</span>
           </Link>
           <Link className={styles.headerLink} href="/">
             Back to home
@@ -360,6 +372,10 @@ export function OwnerAccount() {
               </form>
             </>
           )}
+          <div className={styles.alternateLogin}>
+            <span>Restaurant staff?</span>
+            <Link href="/staff/login">Sign in to your workspace</Link>
+          </div>
         </section>
 
         <footer className={styles.footer}>
